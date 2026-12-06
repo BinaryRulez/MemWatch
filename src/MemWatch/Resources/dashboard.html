@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MemWatch</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#121418;--panel:#1b1e24;--panel2:#242830;--line:#2f343e;--txt:#e7e9ec;--mut:#9aa3ae;--acc:#4e8ff7;--crit:#ff5d5d;--warn:#f0a028;--info:#4ec9f7;--ok:#46be6e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0;font-weight:600}
+header .sp{flex:1}
+.mut{color:var(--mut)}
+button{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+main{padding:16px 20px 40px;max-width:1680px;margin:0 auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.kpi .l{color:var(--mut);font-size:12px}
+.kpi .v{font-size:22px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+.kpi .s{color:var(--mut);font-size:12px}
+.kpi.bad .v{color:var(--crit)} .kpi.mid .v{color:var(--warn)}
+nav.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+nav.tabs button{font-size:14px;padding:7px 14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.panel h2{font-size:15px;margin:0 0 10px;font-weight:600}
+.toolbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.toolbar .sp{flex:1}
+canvas{width:100%;display:block;cursor:grab;touch-action:none}
+canvas.drag{cursor:grabbing}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--mut);margin-top:6px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.legend label{cursor:pointer}
+.tip{position:fixed;pointer-events:none;background:#0c0e11f2;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;z-index:20;display:none;max-width:420px}
+.tip table{border-collapse:collapse}
+.tip td{padding:1px 8px 1px 0;white-space:nowrap}
+.tip td.n{text-align:right;font-variant-numeric:tabular-nums}
+.tip .h{font-weight:600;margin-bottom:4px}
+.tip .sub{color:var(--mut);margin-top:6px;margin-bottom:2px}
+table.data{width:100%;border-collapse:collapse;font-size:13px}
+table.data th,table.data td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+table.data th{color:var(--mut);font-weight:500;cursor:pointer;user-select:none;position:sticky;top:0;background:var(--panel);z-index:1}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.sel td{background:#4e8ff714}
+.find{border:1px solid var(--line);border-left:4px solid var(--info);background:var(--panel);border-radius:8px;padding:12px 16px;margin-bottom:10px}
+.find.crit{border-left-color:var(--crit)} .find.warn{border-left-color:var(--warn)} .find.ok{border-left-color:var(--ok)}
+.find h3{margin:0 0 4px;font-size:15px}
+.find .meta{font-size:12px;color:var(--mut);margin-bottom:6px}
+.find ul{margin:4px 0 0 18px;padding:0}
+.find li{margin:2px 0}
+.find .lbl{font-weight:600;font-size:11px;color:var(--mut);margin-top:10px;text-transform:uppercase;letter-spacing:.05em}
+.sev{display:inline-block;font-size:11px;padding:1px 8px;border-radius:10px;margin-right:6px;vertical-align:2px;color:#111;font-weight:600}
+.sev.crit{background:var(--crit)} .sev.warn{background:var(--warn)} .sev.info{background:var(--info)} .sev.ok{background:var(--ok)}
+.scroll{max-height:560px;overflow:auto}
+.hidden{display:none!important}
+label.ck{font-size:12px;color:var(--mut);margin-right:12px;white-space:nowrap;cursor:pointer}
+.note{font-size:12px;color:var(--mut)}
+.empty{padding:40px;text-align:center;color:var(--mut)}
+code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12px}
+.help h3{font-size:14px;margin:16px 0 4px}
+.help p,.help li{color:#cfd3d8}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+</style>
+</head>
+<body>
+<header>
+  <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><g fill="#c4cad2"><rect x="0" y="5" width="6" height="3"/><rect x="0" y="11" width="6" height="3"/><rect x="0" y="17" width="6" height="3"/><rect x="0" y="23" width="6" height="3"/><rect x="26" y="5" width="6" height="3"/><rect x="26" y="11" width="6" height="3"/><rect x="26" y="17" width="6" height="3"/><rect x="26" y="23" width="6" height="3"/></g><rect x="7" y="2" width="18" height="28" fill="#242830" stroke="#c4cad2" stroke-width="2"/><rect x="10" y="12" width="12" height="15" fill="#46be6e"/></svg>
+  <h1>MemWatch</h1>
+  <span class="mut" id="genInfo"></span>
+  <span class="sp"></span>
+  <button id="btnReload" data-i18n="reload" data-i18n-title="reloadTip"></button>
+  <button id="btnMd" data-i18n="download" data-i18n-title="downloadTip"></button>
+</header>
+<main>
+  <div id="noData" class="empty hidden" data-i18n-html="noData"></div>
+  <div class="kpis" id="kpis"></div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="analyse" class="on" data-i18n="tabAnalyse"></button>
+    <button data-tab="temps" data-i18n="tabTime"></button>
+    <button data-tab="proc" data-i18n="tabProc"></button>
+    <button data-tab="ev" data-i18n="tabEvents"></button>
+    <button data-tab="aide" data-i18n="tabHelp"></button>
+  </nav>
+
+  <section data-tab="analyse">
+    <div id="findings"></div>
+    <div class="panel">
+      <h2 data-i18n="sessTitle"></h2>
+      <p class="note" data-i18n="sessNote"></p>
+      <div class="scroll"><table class="data" id="sessTable"></table></div>
+    </div>
+  </section>
+
+  <section data-tab="temps" class="hidden">
+    <div class="panel">
+      <div class="toolbar" id="rangeBar">
+        <button data-h="6"></button><button data-h="24"></button><button data-h="48"></button><button data-h="168"></button><button data-h="720"></button><button data-h="2160"></button><button data-h="0"></button>
+        <span class="sp"></span>
+        <span class="note" data-i18n="navHint"></span>
+      </div>
+      <h2 data-i18n="mainTitle"></h2>
+      <canvas id="cMain"></canvas>
+      <div class="legend" id="lgMain"></div>
+      <div class="legend" id="evToggles" style="margin-top:10px"></div>
+    </div>
+    <div class="panel">
+      <h2 data-i18n="commitTitle"></h2>
+      <canvas id="cCommit"></canvas>
+      <div class="legend" id="lgCommit"></div>
+    </div>
+  </section>
+
+  <section data-tab="proc" class="hidden">
+    <div class="panel">
+      <div class="toolbar">
+        <span class="mut" data-i18n="metric"></span>
+        <span id="metricBar"><button data-m="1" class="on"></button> <button data-m="2"></button> <button data-m="4"></button></span>
+        <span class="sp"></span>
+        <span id="rangeBar2"><button data-h="6"></button> <button data-h="24"></button> <button data-h="48"></button> <button data-h="168"></button> <button data-h="0"></button></span>
+      </div>
+      <h2 data-i18n="procTitle"></h2>
+      <canvas id="cProc"></canvas>
+      <div class="legend" id="lgProc"></div>
+    </div>
+    <div class="panel">
+      <h2 data-i18n="procTableTitle"></h2>
+      <p class="note" data-i18n="procTableNote"></p>
+      <div class="scroll"><table class="data" id="procTable"></table></div>
+    </div>
+  </section>
+
+  <section data-tab="ev" class="hidden">
+    <div class="panel">
+      <h2 data-i18n="evTitle"></h2>
+      <div class="legend" id="evToggles2" style="margin-bottom:10px"></div>
+      <div class="scroll"><table class="data" id="evTable"></table></div>
+    </div>
+  </section>
+
+  <section data-tab="aide" class="hidden">
+    <div class="panel help" data-lang="en">
+      <h2>Understanding the categories</h2>
+      <ul>
+        <li><b>Programs (private RAM)</b>: memory that belongs to a single program and is in RAM. This is what the "Memory" column of Task Manager shows.</li>
+        <li><b>System file cache</b>: files Windows keeps in memory to go faster.</li>
+        <li><b>Paged / non-paged pool</b>: memory of the kernel and drivers. The non-paged pool can never go to the page file: if it keeps growing, a driver is leaking.</li>
+        <li><b>Drivers + kernel code</b>: driver and kernel code loaded in RAM.</li>
+        <li><b>Modified pages</b>: memory waiting to be written to the page file.</li>
+        <li><b>Unattributed</b>: everything else in used memory. It holds page tables, shared memory and memory-mapped files, memory locked by drivers, memory given to the hypervisor (Hyper-V, virtualization-based security)… Task Manager attributes it to nobody. If it grows over time and only drops on restart, the kernel or a driver is leaking.</li>
+        <li><b>Committed memory</b>: what programs and the system have reserved, in RAM or in the page file. It cannot exceed the limit (RAM + page file).</li>
+      </ul>
+      <h3>Shut down, restart, sign out</h3>
+      <ul>
+        <li><b>Signing out</b> frees the memory of the programs in your session, not the memory of the kernel and drivers.</li>
+        <li><b>Shut down</b> with fast startup (on by default) hibernates the kernel: when you turn the PC back on, it resumes in the same state, leaks included.</li>
+        <li><b>Restart</b> really starts from scratch.</li>
+      </ul>
+      <h3>Giving the data to Claude</h3>
+      <p>Right-click the MemWatch icon → <b>Export for Claude</b>: a zip is created on the Desktop with the data, the PC configuration and a link to this version's source code. Attach it to a conversation with Claude, together with the file produced by "Download analysis (.md)".</p>
+      <h3>Data</h3>
+      <p class="note dataInfo"></p>
+    </div>
+    <div class="panel help" data-lang="fr">
+      <h2>Comprendre les catégories</h2>
+      <ul>
+        <li><b>Programmes (RAM privée)</b> : mémoire propre à chaque programme, présente en RAM. C'est ce que montre la colonne « Mémoire » du Gestionnaire des tâches.</li>
+        <li><b>Cache fichiers système</b> : fichiers gardés en mémoire par Windows pour aller plus vite.</li>
+        <li><b>Pool paginé / non paginé</b> : mémoire du noyau et des pilotes. Le pool non paginé ne peut jamais aller dans le fichier d'échange : s'il grossit sans arrêt, un pilote fuit.</li>
+        <li><b>Pilotes + code noyau</b> : le code des pilotes et du noyau chargé en RAM.</li>
+        <li><b>Pages modifiées</b> : mémoire qui attend d'être écrite dans le fichier d'échange.</li>
+        <li><b>Non attribuée</b> : tout le reste de la mémoire utilisée. On y trouve les tables de pages, la mémoire partagée et les fichiers ouverts en mémoire, la mémoire verrouillée par les pilotes, la mémoire cédée à l'hyperviseur (Hyper-V, sécurité basée sur la virtualisation)… Le Gestionnaire des tâches ne l'attribue à personne. Si elle grossit avec le temps et ne baisse qu'au redémarrage, c'est une fuite côté noyau ou pilote.</li>
+        <li><b>Mémoire validée</b> : ce que les programmes et le système ont réservé, en RAM ou dans le fichier d'échange. Elle ne peut pas dépasser la limite (RAM + fichier d'échange).</li>
+      </ul>
+      <h3>Arrêt, redémarrage, déconnexion</h3>
+      <ul>
+        <li><b>Fermer la session</b> libère la mémoire des programmes de ta session, mais pas celle du noyau et des pilotes.</li>
+        <li><b>Arrêter</b> avec le démarrage rapide (activé par défaut) met le noyau en veille prolongée : au rallumage, il repart dans l'état où il était, fuites comprises.</li>
+        <li><b>Redémarrer</b> repart vraiment de zéro.</li>
+      </ul>
+      <h3>Donner les données à Claude</h3>
+      <p>Clic droit sur l'icône MemWatch → <b>Exporter pour Claude</b> : un zip est créé sur le Bureau avec les données, la configuration du PC et un lien vers le code source de cette version. Joins-le à une conversation avec Claude, avec le fichier obtenu par « Télécharger l'analyse (.md) ».</p>
+      <h3>Données</h3>
+      <p class="note dataInfo"></p>
+    </div>
+  </section>
+</main>
+<div class="tip" id="tip"></div>
+<script src="data.js"></script>
+<script>
+"use strict";
+/* ======================================================================= data */
+const D = window.MW || {min:[],agg:[],ev:[],names:[],sys:{}};
+const SYS = D.sys || {};
+const LANG = (D.lang==='fr' || (!D.lang && /^fr/i.test(navigator.language))) ? 'fr' : 'en';
+const tr = (en,fr) => LANG==='fr' ? fr : en;
+const LOC = tr('en-GB','fr-FR');
+document.documentElement.lang = LANG;
+
+function pt(s){ const m=/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)/.exec(s||''); return m? new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6]).getTime() : NaN; }
+function prep(s,isAgg){ s.ts=pt(s.t); s.bts=pt(s.bt); s.agg=isAgg; s.pm={}; (s.p||[]).forEach(a=>{ s.pm[a[0]]=a; }); return s; }
+const MINS=(D.min||[]).map(s=>prep(s,false)).filter(s=>!isNaN(s.ts));
+const AGGS=(D.agg||[]).map(s=>prep(s,true)).filter(s=>!isNaN(s.ts));
+const firstMin = MINS.length? MINS[0].ts : Infinity;
+const S = AGGS.filter(a=>a.ts<firstMin).concat(MINS).sort((a,b)=>a.ts-b.ts);
+const EV = (D.ev||[]).map(e=>{ e.ts=pt(e.t); return e; }).filter(e=>!isNaN(e.ts)).sort((a,b)=>a.ts-b.ts);
+const LAST = S.length? S[S.length-1] : null;
+const NOW = D.gen? pt(D.gen) : Date.now();
+const TOT = LAST? LAST.tot : 0;
+const H = 3.6e6, DAY = 864e5;
+const FAST = SYS.fastStartup!==undefined ? SYS.fastStartup : SYS.demarrageRapide;
+
+/* ======================================================================= static texts */
+const UI = {
+  reload:['Refresh','Actualiser'], reloadTip:['Reload the data (MemWatch refreshes it every 2 minutes while the dashboard is open)','Recharge les données (MemWatch les met à jour toutes les 2 minutes quand le tableau de bord est ouvert)'],
+  download:['Download analysis (.md)',"Télécharger l'analyse (.md)"], downloadTip:['Downloads the analyses and recommendations as a file to give to Claude','Télécharge les analyses et recommandations dans un fichier à donner à Claude'],
+  noData:['No data yet. MemWatch takes a reading when it starts, then every minute.<br>Click “Refresh” in a minute.','Pas encore de données. Le premier relevé est fait au lancement de MemWatch, puis toutes les minutes.<br>Clique sur « Actualiser » dans une minute.'],
+  tabAnalyse:['Analyses & recommendations','Analyses et recommandations'], tabTime:['Memory over time','Mémoire dans le temps'], tabProc:['Processes','Processus'], tabEvents:['Events','Événements'], tabHelp:['Help','Comprendre'],
+  sessTitle:['Kernel sessions (from cold boot to cold boot)','Sessions noyau (de démarrage à froid en démarrage à froid)'],
+  sessNote:['With Windows fast startup, “Shut down” does not restart the kernel: the session goes on. Only a restart (or a shutdown without fast startup) starts a new one.',"Un « arrêt » avec le démarrage rapide de Windows ne redémarre pas le noyau : la session continue. Seul un redémarrage (ou un arrêt sans démarrage rapide) en ouvre une nouvelle."],
+  navHint:['Wheel: zoom · drag: pan · double-click: show all','Molette : zoom · glisser : se déplacer · double-clic : tout afficher'],
+  mainTitle:['Where used memory goes','Où va la mémoire utilisée'],
+  commitTitle:['Committed memory (reserved by programs and the system)','Mémoire validée (réservée par les programmes et le système)'],
+  metric:['Measure:','Mesure :'],
+  procTitle:['Processes (grouped by name) — tick rows in the table to show them','Processus (regroupés par nom) - coche les lignes du tableau pour les afficher'],
+  procTableTitle:['Change over the displayed period','Évolution sur la période affichée'],
+  procTableNote:['Trend = slope of the regression line over the period. Reliability (R²) close to 1 = steady growth, typical of a leak. Only the biggest processes are recorded at each reading.',"Tendance = pente de la droite de régression sur la période. Fiabilité (R²) proche de 1 = croissance régulière, typique d'une fuite. Seuls les plus gros processus sont enregistrés à chaque relevé."],
+  evTitle:['Boots, shutdowns, sessions and sleep','Démarrages, arrêts, sessions et veilles'],
+};
+const RANGES={6:['6 h','6 h'],24:['24 h','24 h'],48:['48 h','48 h'],168:['7 d','7 j'],720:['30 d','30 j'],2160:['90 d','90 j'],0:['All','Tout']};
+const METRICS={1:['Private RAM','RAM privée'],2:['Committed','Mémoire validée'],4:['Handles','Handles']};
+function applyStaticTexts(){
+  const i=LANG==='fr'?1:0;
+  document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=UI[el.dataset.i18n][i]);
+  document.querySelectorAll('[data-i18n-html]').forEach(el=>el.innerHTML=UI[el.dataset.i18nHtml][i]);
+  document.querySelectorAll('[data-i18n-title]').forEach(el=>el.title=UI[el.dataset.i18nTitle][i]);
+  document.querySelectorAll('button[data-h]').forEach(b=>b.textContent=RANGES[b.dataset.h][i]);
+  document.querySelectorAll('button[data-m]').forEach(b=>b.textContent=METRICS[b.dataset.m][i]);
+  document.querySelectorAll('[data-lang]').forEach(el=>el.classList.toggle('hidden',el.dataset.lang!==LANG));
+}
+applyStaticTexts();
+
+/* ======================================================================= formatting */
+const nf1 = new Intl.NumberFormat(LOC,{minimumFractionDigits:1,maximumFractionDigits:1});
+const nf0 = new Intl.NumberFormat(LOC,{maximumFractionDigits:0});
+const UGB=tr(' GB',' Go'), UMB=tr(' MB',' Mo');
+const go = mb => nf1.format(mb/1024)+UGB;
+const mo = mb => (Math.abs(mb)>=1024? go(mb) : nf0.format(mb)+UMB);
+const sgn = (x,f) => (x>0?'+':x<0?'−':'')+f(Math.abs(x));
+const pc = x => Math.round(x*100)+tr('%',' %');
+const two = n => String(n).padStart(2,'0');
+function fmtDT(ts){ const d=new Date(ts); return d.toLocaleDateString(LOC,{weekday:'short',day:'2-digit',month:'2-digit'})+' '+two(d.getHours())+':'+two(d.getMinutes()); }
+function fmtDTlong(ts){ const d=new Date(ts); return d.toLocaleDateString(LOC,{weekday:'long',day:'numeric',month:'long'})+tr(' at ',' à ')+two(d.getHours())+tr(':','h')+two(d.getMinutes()); }
+function fmtDur(ms){ const h=ms/H; if(h<1) return Math.max(0,Math.round(ms/6e4))+' min'; if(h<48) return nf1.format(h)+' h'; return nf1.format(h/24)+tr(' days',' jours'); }
+const esc = s => String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ======================================================================= statistics */
+function linreg(xs,ys){
+  const n=xs.length; if(n<3) return null;
+  let sx=0,sy=0,sxx=0,sxy=0,syy=0;
+  for(let i=0;i<n;i++){ const x=xs[i],y=ys[i]; sx+=x; sy+=y; sxx+=x*x; sxy+=x*y; syy+=y*y; }
+  const dx=n*sxx-sx*sx, dy=n*syy-sy*sy; if(dx<=0) return null;
+  const b=(n*sxy-sx*sy)/dx, a=(sy-b*sx)/n;
+  const r = dy>0? (n*sxy-sx*sy)/Math.sqrt(dx*dy) : 0;
+  return {a,b,r2:r*r,n};
+}
+function median(arr){ if(!arr.length) return NaN; const s=[...arr].sort((a,b)=>a-b); const m=s.length>>1; return s.length%2? s[m] : (s[m-1]+s[m])/2; }
+function windowVals(pts,t0,t1,f){ const out=[]; for(const s of pts){ if(s.ts>=t0&&s.ts<=t1){ const v=f(s); if(v!=null&&!isNaN(v)) out.push(v);} } return out; }
+function trend(pts,f){ // slope in MB per hour
+  if(pts.length<3) return null; const t0=pts[0].ts; const xs=[],ys=[];
+  for(const s of pts){ const v=f(s); if(v!=null&&!isNaN(v)){ xs.push((s.ts-t0)/H); ys.push(v);} }
+  const r=linreg(xs,ys); if(!r) return null; r.spanH=(xs[xs.length-1]-xs[0]); return r;
+}
+function lowerBound(ts){ let lo=0,hi=S.length; while(lo<hi){ const m=(lo+hi)>>1; if(S[m].ts<ts) lo=m+1; else hi=m; } return lo; }
+function inRange(t0,t1){ return S.slice(lowerBound(t0), lowerBound(t1+1)); }
+function nearest(ts){ if(!S.length) return null; const i=lowerBound(ts); const a=S[Math.max(0,i-1)], b=S[Math.min(S.length-1,i)]; return Math.abs(a.ts-ts)<=Math.abs(b.ts-ts)? a : b; }
+
+/* ======================================================================= events */
+const EVK = {
+  boot_cold:{l:tr('Cold boot','Démarrage à froid'),g:'⟳',c:'#46be6e',on:true},
+  boot_fast:{l:tr('Fast startup (kernel kept)','Démarrage rapide (noyau conservé)'),g:'⚡',c:'#f0c419',on:true},
+  resume_hib:{l:tr('Resume from hibernation','Sortie de veille prolongée'),g:'☀',c:'#f0c419',on:true},
+  shutdown:{l:tr('System shutdown','Arrêt du système'),g:'⏻',c:'#aab4c0',on:true},
+  req_restart:{l:tr('Restart requested','Redémarrage demandé'),g:'↻',c:'#46be6e',on:false},
+  req_shutdown:{l:tr('Shutdown requested','Arrêt demandé'),g:'⏻',c:'#aab4c0',on:false},
+  crash:{l:tr('Unexpected shutdown','Arrêt inattendu'),g:'✖',c:'#ff5d5d',on:true},
+  hibernate:{l:tr('Hibernate / fast shutdown','Veille prolongée / arrêt rapide'),g:'☾',c:'#f0c419',on:false},
+  sleep:{l:tr('Sleep','Mise en veille'),g:'☾',c:'#8b9bff',on:true},
+  wake:{l:tr('Wake from sleep','Sortie de veille'),g:'☀',c:'#8b9bff',on:false},
+  logon:{l:tr('Sign-in','Ouverture de session'),g:'→',c:'#4ec9f7',on:true},
+  logoff:{l:tr('Sign-out','Fermeture de session'),g:'←',c:'#4ec9f7',on:true},
+  lock:{l:tr('Lock','Verrouillage'),g:'🔒',c:'#6c7685',on:false},
+  unlock:{l:tr('Unlock','Déverrouillage'),g:'🔓',c:'#6c7685',on:false},
+  app_start:{l:tr('MemWatch started','MemWatch démarré'),g:'▶',c:'#6c7685',on:false},
+  app_stop:{l:tr('MemWatch stopped','MemWatch arrêté'),g:'■',c:'#6c7685',on:false},
+  export:{l:tr('Export for Claude','Export pour Claude'),g:'⇪',c:'#6c7685',on:false},
+};
+const evLabel = k => (EVK[k]||{l:k}).l;
+const DETAIL = {quit:tr('Quit from the menu','Quitter depuis le menu'),update:tr('update','mise à jour'),logoff:tr('session ending','fin de session'),shutdown:tr('Windows shutting down','arrêt de Windows'),nobugcheck:tr('power loss or freeze (no blue screen)','coupure ou blocage (pas d\'écran bleu)')};
+function evDetail(e){ const d=e.d||''; if(DETAIL[d]) return DETAIL[d]; if(d.startsWith('bugcheck:')) return tr('blue screen, code ','écran bleu, code ')+d.slice(9); if(e.k==='app_start'&&/^\d/.test(d)) return 'v'+d; return d; }
+const evOn = {}; Object.keys(EVK).forEach(k=>evOn[k]=EVK[k].on);
+try{ const saved=JSON.parse(localStorage.getItem('mw_evOn')||'null'); if(saved) Object.assign(evOn,saved); }catch(e){}
+
+/* ======================================================================= kernel sessions */
+function buildSessions(){
+  const m=new Map();
+  for(const s of S){ if(isNaN(s.bts)) continue; let g=m.get(s.bt); if(!g){ g={bt:s.bt,bts:s.bts,pts:[]}; m.set(s.bt,g);} g.pts.push(s); }
+  const out=[...m.values()].sort((a,b)=>a.bts-b.bts);
+  for(const g of out){
+    g.start=g.pts[0].ts; g.end=g.pts[g.pts.length-1].ts; g.spanH=(g.end-g.start)/H;
+    const headEnd=g.start+Math.max(30*6e4, Math.min(2*H,(g.end-g.start)*0.1));
+    const tailStart=g.end-Math.max(30*6e4, Math.min(2*H,(g.end-g.start)*0.1));
+    const pick=(t0,t1,k)=>median(windowVals(g.pts,t0,t1,s=>s[k]));
+    g.head={}; g.tail={};
+    for(const k of ['used','na','np','pp','priv','com','mod','fc']){ g.head[k]=pick(g.start,headEnd,k); g.tail[k]=pick(tailStart,g.end,k); }
+    g.trNa=trend(g.pts,s=>s.na); g.trNp=trend(g.pts,s=>s.np); g.trPp=trend(g.pts,s=>s.pp); g.trUsed=trend(g.pts,s=>s.used);
+    g.fast=EV.filter(e=>e.k==='boot_fast'&&e.ts>=g.bts&&e.ts<=g.end+H).length;
+    g.logoffs=EV.filter(e=>e.k==='logoff'&&e.ts>=g.start&&e.ts<=g.end).length;
+  }
+  return out;
+}
+const SESS = buildSessions();
+const CUR = SESS.length? SESS[SESS.length-1] : null;
+
+/* ======================================================================= analysis engine */
+const SUSPECTS=[
+  {re:/^(NLSvc|NLClientApp|NetLimiter)/i, n:'NetLimiter', w:tr('installs a network filter driver in the kernel','installe un pilote de filtrage réseau dans le noyau')},
+  {re:/^(NahimicService|NhNotifSys|Nahimic)/i, n:'Nahimic (A-Volute audio)', w:tr('audio service and driver often preinstalled by manufacturers, already reported for memory leaks','service et pilote audio souvent installés par les fabricants, déjà signalés pour des fuites mémoire')},
+  {re:/^(LenovoVantage|LenovoUtility|LenovoNow|LNBITSSvc|ImController)/i, n:'Lenovo Vantage', w:tr('many system components and drivers','nombreux composants système et pilotes')},
+  {re:/^(Tobii|platform_runtime)/i, n:'Tobii', w:tr('device driver and real-time services','pilote de périphérique et services temps réel')},
+  {re:/^(RtkAudUService|RtkAud)/i, n:'Realtek Audio', w:tr('audio driver','pilote audio')},
+  {re:/^(AMDRS|RadeonSoftware|atiesrxx|atieclxx|amdfendrsr|amdow|cncmd)/i, n:'AMD Radeon', w:tr('graphics drivers allocate kernel and shared memory','les pilotes graphiques allouent de la mémoire noyau et partagée')},
+  {re:/^(NVDisplay|nvcontainer|NVIDIA)/i, n:'NVIDIA', w:tr('graphics drivers allocate kernel and shared memory','les pilotes graphiques allouent de la mémoire noyau et partagée')},
+  {re:/^(vmcompute|vmwp|vmmem)/i, n:tr('Hyper-V / virtual machines','Hyper-V / machines virtuelles'), w:tr('virtual machine memory is often poorly attributed','la mémoire d\'une machine virtuelle est souvent mal attribuée')},
+  {re:/^(FMService64|Fortemedia)/i, n:'Fortemedia', w:tr('audio (microphone) driver','pilote audio (micro)')},
+  {re:/^(Killer|RivetNetworks|xTendSoftAPService)/i, n:'Killer Networking', w:tr('network driver known for non-paged pool leaks','pilote réseau connu pour des fuites de pool non paginé')},
+  {re:/^(SpitCamSrv)/i, n:'SunplusIT camera', w:tr('camera driver','pilote de caméra')},
+  {re:/^(openvpn|wireguard|nordvpn|protonvpn|expressvpn|vpnagent|vpnui)/i, n:tr('VPN client','Client VPN'), w:tr('virtual network driver','pilote réseau virtuel')},
+  {re:/^(iCUE|Corsair|Razer|ArmouryCrate|LightingService|SignalRgb|OpenRGB)/i, n:tr('RGB / peripheral software','Logiciel RGB / périphériques'), w:tr('hardware access drivers','pilotes d\'accès matériel')},
+];
+const BROWSERS=/^(chrome|vivaldi|msedge|firefox|brave|opera|msedgewebview2|claude)$/i;
+const IGNORE_GROWTH=/^(MemCompression|Memory Compression|System|Registry|Secure System)$/i;
+const CONF={high:tr('high','élevée'),medium:tr('medium','moyenne'),low:tr('low','faible')};
+
+function analyze(){
+  const F=[];
+  const add=(sev,title,o)=>F.push(Object.assign({sev,title,evidence:[],recs:[],conf:''},o));
+  if(!LAST){ add('info',tr('No data yet','Pas encore de données'),{hyp:tr('MemWatch has just started.','MemWatch vient de démarrer.'),recs:[tr('Come back in a few hours: analyses become reliable after about 24 hours of readings, and even more after a restart.','Reviens dans quelques heures : les analyses deviennent fiables après environ 24 h de relevés, et encore plus après un redémarrage.')]}); return F; }
+  const spanAll=(LAST.ts-S[0].ts)/H;
+  const ageKernel=NOW-LAST.bts;
+  const leakSignals=[];
+
+  /* -- 1. unattributed memory growing during a kernel session */
+  if(CUR && CUR.spanH>=6 && CUR.trNa){
+    const perDay=CUR.trNa.b*24, grow=CUR.tail.na-CUR.head.na;
+    const left=TOT*0.9-LAST.used;
+    const days= CUR.trUsed && CUR.trUsed.b>0 ? left/(CUR.trUsed.b*24) : Infinity;
+    if(perDay>=300 && CUR.trNa.r2>=0.4 && grow>=700){
+      leakSignals.push('na');
+      add((days<5 || LAST.na>TOT*0.25)?'crit':'warn',tr('“Unattributed” memory keeps growing since the kernel started','La mémoire « non attribuée » grossit en continu depuis le démarrage du noyau'),{
+        conf: CUR.trNa.r2>0.75? CONF.high:CONF.medium,
+        hyp:tr('A kernel-side leak: a driver that does not give memory back, growing page tables, or memory handed to the hypervisor. Programs themselves are not to blame: this memory belongs to no process.',"Une fuite côté noyau : un pilote qui ne rend pas la mémoire, des tables de pages qui gonflent, ou de la mémoire cédée à l'hyperviseur. Les programmes eux-mêmes ne sont pas en cause : cette mémoire n'apparaît dans aucun processus."),
+        evidence:[
+          tr(`Unattributed: ${go(CUR.head.na)} at the start of the session → ${go(CUR.tail.na)} now (${sgn(grow,go)} in ${fmtDur(CUR.end-CUR.start)}).`,`Non attribuée : ${go(CUR.head.na)} au début de la session → ${go(CUR.tail.na)} maintenant (${sgn(grow,go)} en ${fmtDur(CUR.end-CUR.start)}).`),
+          tr(`Average rate: ${sgn(perDay,mo)} per day (steadiness R² = ${nf1.format(CUR.trNa.r2)}).`,`Rythme moyen : ${sgn(perDay,mo)} par jour (régularité R² = ${nf1.format(CUR.trNa.r2)}).`),
+          isFinite(days)&&days>0? tr(`At this rate, used memory would reach 90% of RAM in about ${fmtDur(days*DAY)}.`,`À ce rythme, la mémoire utilisée atteindrait 90 % de la RAM dans environ ${fmtDur(days*DAY)}.`) : null,
+          CUR.logoffs? tr(`${CUR.logoffs} sign-out(s) during this period without going back to normal.`,`${CUR.logoffs} fermeture(s) de session pendant cette période sans retour à la normale.`):null,
+          CUR.fast? tr(`${CUR.fast} fast startup(s) during this session: shutting down did not reset the kernel.`,`${CUR.fast} démarrage(s) rapide(s) pendant cette session : l'arrêt n'a pas remis le noyau à zéro.`):null,
+        ].filter(Boolean),
+        recs:[
+          tr('To free the memory now: Start → Power → <b>Restart</b> (not “Shut down”, which keeps the kernel with fast startup).',"Pour libérer la mémoire tout de suite : Démarrer → Marche/Arrêt → <b>Redémarrer</b> (pas « Arrêter », qui conserve le noyau avec le démarrage rapide)."),
+          tr('Update graphics (AMD and NVIDIA), audio, network and chipset drivers, from the PC manufacturer or the vendors.','Mettre à jour les pilotes graphiques (AMD et NVIDIA), audio, réseau et chipset, via le fabricant du PC ou les sites des éditeurs.'),
+          tr('Find the culprit by elimination: disable or uninstall one suspect (list below), restart, let it run for 24 h and compare the growth rate here.','Trouver le pilote coupable par élimination : désactiver ou désinstaller un suspect (liste plus bas), redémarrer, laisser tourner 24 h et comparer le rythme de croissance ici.'),
+          tr('For direct proof: compare RAMMap’s “Use Counts” tab right after a restart and a day later (Page Table, Driver Locked and Unused → Active rows).',"Pour une preuve directe : comparer l'onglet « Use Counts » de RAMMap juste après un redémarrage puis un jour plus tard (lignes Page Table, Driver Locked et Unused → Active)."),
+        ]});
+    } else if(perDay>=120 && CUR.trNa.r2>=0.3){
+      add('info',tr('“Unattributed” memory is rising slightly','La mémoire « non attribuée » augmente légèrement'),{conf:CONF.low,
+        hyp:tr('Possibly the start of a kernel-side leak, or a normal variation (cache, shared memory).',"Peut-être le début d'une fuite côté noyau, ou une variation normale (cache, mémoire partagée)."),
+        evidence:[tr(`Rate: ${sgn(perDay,mo)} per day over ${fmtDur(CUR.end-CUR.start)} (R² = ${nf1.format(CUR.trNa.r2)}).`,`Rythme : ${sgn(perDay,mo)} par jour sur ${fmtDur(CUR.end-CUR.start)} (R² = ${nf1.format(CUR.trNa.r2)}).`)],
+        recs:[tr('Nothing to do yet: watch how it evolves over several days.',"Rien à faire pour l'instant : surveiller l'évolution sur plusieurs jours.")]});
+    }
+  }
+  /* -- 1b. history: same pattern in previous sessions */
+  const pastLeaky=SESS.slice(0,-1).filter(g=>g.spanH>=12 && g.trNa && g.trNa.b*24>=300 && (g.tail.na-g.head.na)>=1000);
+  if(pastLeaky.length){
+    leakSignals.push('hist');
+    add(pastLeaky.length>=2?'warn':'info',tr('The same leak pattern already happened in previous sessions',"Le même schéma de fuite s'est déjà produit dans des sessions précédentes"),{conf:pastLeaky.length>=2?CONF.high:CONF.medium,
+      hyp:tr('The leak comes back after every cold boot: the cause is permanent (an installed driver or program), not a one-off incident.','La fuite revient après chaque démarrage à froid : la cause est permanente (pilote ou logiciel installé), pas un incident ponctuel.'),
+      evidence:pastLeaky.slice(-5).map(g=>tr(`Session of ${fmtDT(g.bts)}: unattributed ${go(g.head.na)} → ${go(g.tail.na)} in ${fmtDur(g.end-g.start)} (${sgn(g.trNa.b*24,mo)}/day).`,`Session du ${fmtDT(g.bts)} : non attribuée ${go(g.head.na)} → ${go(g.tail.na)} en ${fmtDur(g.end-g.start)} (${sgn(g.trNa.b*24,mo)}/jour).`)),
+      recs:[tr('Look for the driver at fault (see suspects below), changing one thing at a time.',"Chercher le pilote en cause (voir les suspects ci-dessous), en ne changeant qu'une chose à la fois.")]});
+  }
+
+  /* -- 2. kernel pools */
+  if(LAST.np>=1024 || (CUR&&CUR.trNp&&CUR.trNp.b*24>=80&&CUR.trNp.r2>=0.4&&CUR.spanH>=6)){
+    const perDay=CUR&&CUR.trNp? CUR.trNp.b*24 : 0;
+    const growing=CUR&&CUR.trNp&&perDay>=80&&CUR.trNp.r2>=0.4&&CUR.spanH>=6;
+    if(growing) leakSignals.push('np');
+    add(LAST.np>=2048||growing?'warn':'info',tr('High non-paged pool','Pool non paginé élevé')+(growing?tr(' and growing',' et en croissance'):''),{conf:growing?CONF.medium:CONF.low,
+      hyp:tr('The non-paged pool is driver kernel memory that can never be moved to the page file. Above about 1 GB, or if it keeps growing, a driver (often network, audio, security filter or graphics) is not releasing what it allocates.',"Le pool non paginé est la mémoire noyau des pilotes, qui ne peut jamais être déplacée vers le fichier d'échange. Au-delà d'environ 1 Go, ou s'il grossit sans arrêt, un pilote (souvent réseau, audio, filtre de sécurité ou graphique) ne rend pas ce qu'il alloue."),
+      evidence:[tr(`Currently ${mo(LAST.np)} (usually 200 to 800 MB).`,`Actuellement ${mo(LAST.np)} (habituellement 200 à 800 Mo).`), growing?tr(`Rate: ${sgn(perDay,mo)} per day since the kernel started.`,`Rythme : ${sgn(perDay,mo)} par jour depuis le démarrage du noyau.`):null].filter(Boolean),
+      recs:[tr('Identify the driver with <b>PoolMon</b> (Windows Driver Kit): run <code>poolmon -b</code> as administrator, note the top “tags” (Bytes column) and find which driver they belong to (<code>findstr /m /l TAG C:\\Windows\\System32\\drivers\\*.sys</code>).','Identifier le pilote avec <b>PoolMon</b> (Windows Driver Kit) : lancer <code>poolmon -b</code> en administrateur, noter les « tags » en tête de liste (colonne Bytes) et chercher à quel pilote ils correspondent (<code>findstr /m /l TAG C:\\Windows\\System32\\drivers\\*.sys</code>).'),tr('Update or uninstall the matching driver.','Mettre à jour ou désinstaller le pilote correspondant.')]});
+  }
+  if(LAST.ppv>=2048 || (CUR&&CUR.trPp&&CUR.trPp.b*24>=150&&CUR.trPp.r2>=0.5&&CUR.spanH>=6)){
+    add('info',tr('Large paged pool','Pool paginé important'),{conf:CONF.low,
+      hyp:tr('The paged pool is used by the kernel, the registry and drivers. It can grow with many open handles or a driver leak.','Le pool paginé sert au noyau, au registre et aux pilotes. Il peut grossir avec beaucoup de handles ouverts ou une fuite de pilote.'),
+      evidence:[tr(`Total paged pool: ${mo(LAST.ppv)} (${mo(LAST.pp)} in RAM).`,`Pool paginé total : ${mo(LAST.ppv)} (dont ${mo(LAST.pp)} en RAM).`), CUR&&CUR.trPp?tr(`Rate: ${sgn(CUR.trPp.b*24,mo)} per day.`,`Rythme : ${sgn(CUR.trPp.b*24,mo)} par jour.`):null].filter(Boolean),
+      recs:[tr('Check in the Processes tab whether a program’s handle count keeps increasing.',"Regarder dans l'onglet Processus si le nombre de handles d'un programme augmente sans cesse."),tr('PoolMon also shows paged pool tags.','PoolMon permet aussi de voir les tags du pool paginé.')]});
+  }
+
+  /* -- 3. commit charge */
+  const cr=LAST.com/LAST.lim;
+  if(cr>=0.8){
+    add(cr>=0.9?'crit':'warn',tr('Committed memory close to the limit','Mémoire validée proche de la limite'),{conf:CONF.high,
+      hyp:tr('When the limit is reached, Windows refuses new allocations: programs crash or report “out of memory”.','Quand la limite est atteinte, Windows refuse de nouvelles allocations : les programmes plantent ou affichent « mémoire insuffisante ».'),
+      evidence:[tr(`${go(LAST.com)} committed out of a ${go(LAST.lim)} limit (${pc(cr)}).`,`${go(LAST.com)} validés sur une limite de ${go(LAST.lim)} (${pc(cr)}).`)],
+      recs:[tr('Close the programs that reserve the most (Processes tab, “Committed” measure).',"Fermer les programmes qui réservent le plus (onglet Processus, mesure « Mémoire validée »)."),tr('Restart if unattributed memory is high.','Redémarrer si la mémoire non attribuée est élevée.'),tr('Let Windows manage the page file size.',"Laisser Windows gérer la taille du fichier d'échange.")]});
+  }
+  if(LAST.com>LAST.used*2.2 && LAST.com>TOT*0.9){
+    const top=(LAST.p||[]).slice().sort((a,b)=>b[2]-a[2]).slice(0,5);
+    const outside=LAST.com-LAST.pcom;
+    add('warn',tr('Lots of committed memory that is not in RAM',"Beaucoup de mémoire validée qui n'est pas en RAM"),{conf:CONF.medium,
+      hyp: outside>4096? tr('A large part of committed memory belongs to no process: shared memory sections created by drivers (often graphics) or by the kernel.',"Une grande partie de la mémoire validée n'appartient à aucun processus : sections de mémoire partagée créées par des pilotes (souvent graphiques) ou par le noyau.") : tr('One or more programs reserved a lot of memory they do not actively use: it goes to the page file. Often the sign of a leak in a program.',"Un ou plusieurs programmes ont réservé beaucoup de mémoire qu'ils n'utilisent pas activement : elle part dans le fichier d'échange. Souvent le signe d'une fuite dans un programme."),
+      evidence:[tr(`Committed ${go(LAST.com)} versus ${go(LAST.used)} actually in RAM.`,`Validée ${go(LAST.com)} contre ${go(LAST.used)} réellement en RAM.`), tr(`Committed by processes: ${go(LAST.pcom)} · outside processes: ${go(Math.max(0,outside))}.`,`Validée par les processus : ${go(LAST.pcom)} · hors processus : ${go(Math.max(0,outside))}.`), top.length?tr('Biggest reservers: ','Plus gros réservataires : ')+top.map(a=>`${a[0]} (${mo(a[2])})`).join(', ')+'.':null].filter(Boolean),
+      recs:[tr('Restart the programs at the top of the list and check whether committed memory drops.','Redémarrer les programmes en tête de liste et voir si la mémoire validée baisse.'), outside>4096?tr('Update graphics drivers: they are the first suspects for shared memory outside processes.','Mettre à jour les pilotes graphiques : ils sont les premiers suspects pour la mémoire partagée hors processus.'):tr('If a program keeps a committed memory that only grows, update it or report it to its publisher.',"Si un programme garde une mémoire validée qui ne fait que croître, le mettre à jour ou le signaler à son éditeur.")]});
+  }
+
+  /* -- 4. growing processes */
+  {
+    const t1=LAST.ts, t0=Math.max(t1-24*H, CUR? CUR.start : t1-24*H);
+    const pts=inRange(t0,t1);
+    if(pts.length>=20 && (t1-t0)>=4*H){
+      const names=new Set(); pts.forEach(s=>Object.keys(s.pm).forEach(n=>names.add(n)));
+      const growers=[], handleLeaks=[];
+      for(const n of names){
+        if(IGNORE_GROWTH.test(n)) continue;
+        const sub=pts.filter(s=>s.pm[n]); if(sub.length<pts.length*0.6 || sub.length<10) continue;
+        const r=trend(sub,s=>s.pm[n][1]);
+        if(r && r.b>0 && r.r2>=0.6){ const g=r.b*r.spanH; if(g>=400) growers.push({n,g,b:r.b,r2:r.r2,cur:sub[sub.length-1].pm[n][1],cnt:sub[sub.length-1].pm[n][3]}); }
+        const rh=trend(sub,s=>s.pm[n][4]);
+        if(rh && rh.b>0 && rh.r2>=0.7 && rh.b*rh.spanH>=5000) handleLeaks.push({n,g:rh.b*rh.spanH,cur:sub[sub.length-1].pm[n][4]});
+      }
+      growers.sort((a,b)=>b.g-a.g); handleLeaks.sort((a,b)=>b.g-a.g);
+      if(growers.length){
+        leakSignals.push('proc');
+        add(growers[0].g>=1500?'warn':'info',tr('Some programs grow steadily','Des programmes grossissent régulièrement'),{conf:growers[0].r2>0.8?CONF.high:CONF.medium,
+          hyp:tr('Steady growth over hours that never comes back down is typical of a memory leak in the program (or a tab / extension in a browser).',"Une croissance régulière sur des heures, sans redescendre, est typique d'une fuite mémoire dans le programme (ou d'un onglet / d'une extension pour un navigateur)."),
+          evidence:growers.slice(0,6).map(x=>tr(`${x.n}: ${sgn(x.g,mo)} in ${fmtDur(t1-t0)} (${sgn(x.b,mo)}/h, R² ${nf1.format(x.r2)}), ${mo(x.cur)} now${x.cnt>1?` across ${x.cnt} processes`:''}.`,`${x.n} : ${sgn(x.g,mo)} en ${fmtDur(t1-t0)} (${sgn(x.b,mo)}/h, R² ${nf1.format(x.r2)}), ${mo(x.cur)} actuellement${x.cnt>1?` sur ${x.cnt} processus`:''}.`)),
+          recs:[tr('Closing and reopening the program frees that memory.','Fermer puis relancer le programme concerné libère cette mémoire.'),tr('For a browser: its own task manager (Shift + Esc in Chrome, Vivaldi or Edge) shows which tab or extension grows.','Pour un navigateur : le Gestionnaire des tâches du navigateur (Maj + Échap dans Chrome, Vivaldi ou Edge) montre quel onglet ou quelle extension grossit.'),tr('Update the program; if it persists, report it to its publisher.',"Mettre à jour le programme ; si ça persiste, le signaler à son éditeur.")]});
+      }
+      if(handleLeaks.length){
+        leakSignals.push('handles');
+        add('info',tr('Handle count rising continuously','Nombre de handles en hausse continue'),{conf:CONF.medium,
+          hyp:tr('A program that opens handles (files, registry keys, events…) without closing them makes kernel pools grow.','Un programme qui ouvre des handles (fichiers, clés de registre, événements…) sans les refermer fait grossir les pools du noyau.'),
+          evidence:handleLeaks.slice(0,5).map(x=>tr(`${x.n}: +${nf0.format(x.g)} handles (${nf0.format(x.cur)} now).`,`${x.n} : +${nf0.format(x.g)} handles (${nf0.format(x.cur)} actuellement).`)),
+          recs:[tr('Restart the program; update it if it happens again.','Relancer le programme concerné ; le mettre à jour si ça se répète.')]});
+      }
+    }
+  }
+
+  /* -- 5. dwm */
+  const dwm=LAST.pm['dwm'];
+  if(dwm && dwm[1]>=700){
+    add('warn',tr('The window manager (dwm.exe) uses a lot of memory','Le gestionnaire de fenêtres (dwm.exe) utilise beaucoup de mémoire'),{conf:CONF.medium,
+      hyp:tr('dwm.exe draws every window. Above a few hundred MB, it is almost always a graphics driver leak (common on PCs with two GPUs).',"dwm.exe dessine toutes les fenêtres. Au-delà de quelques centaines de Mo, c'est presque toujours une fuite du pilote graphique (fréquent sur les PC à deux cartes graphiques)."),
+      evidence:[tr(`dwm.exe: ${mo(dwm[1])} private RAM (normal: 100 to 300 MB).`,`dwm.exe : ${mo(dwm[1])} en RAM privée (normal : 100 à 300 Mo).`)],
+      recs:[tr('Signing out and back in restarts dwm.exe and frees this memory.','Fermer puis rouvrir la session relance dwm.exe et libère cette mémoire.'),tr('Update the AMD and NVIDIA graphics drivers.','Mettre à jour les pilotes graphiques AMD et NVIDIA.')]});
+  }
+
+  /* -- 6. effect of restarts and sign-outs */
+  const reboots=[];
+  for(let i=1;i<SESS.length;i++){ const a=SESS[i-1], b=SESS[i]; if(a.spanH<1) continue; reboots.push({at:b.bts, before:a.tail.used, after:b.head.used, naB:a.tail.na, naA:b.head.na}); }
+  if(reboots.length){
+    add('info',tr('Effect of full restarts','Effet des redémarrages complets'),{conf:CONF.high,
+      hyp:tr('Comparing memory right before and right after a cold boot shows how much the leak had accumulated.','Comparer la mémoire juste avant et juste après un démarrage à froid montre combien la fuite avait accumulé.'),
+      evidence:reboots.slice(-4).map(x=>tr(`${fmtDT(x.at)}: used ${go(x.before)} → ${go(x.after)}, unattributed ${go(x.naB)} → ${go(x.naA)}.`,`${fmtDT(x.at)} : utilisée ${go(x.before)} → ${go(x.after)}, non attribuée ${go(x.naB)} → ${go(x.naA)}.`)),recs:[]});
+  }
+  const lo=[];
+  for(const e of EV){ if(e.k!=='logoff') continue; const on=EV.find(x=>x.k==='logon'&&x.ts>e.ts&&x.ts-e.ts<12*H); if(!on) continue;
+    const b=windowVals(S,e.ts-20*6e4,e.ts,s=>s.na), a=windowVals(S,on.ts+2*6e4,on.ts+30*6e4,s=>s.na);
+    const bp=windowVals(S,e.ts-20*6e4,e.ts,s=>s.priv), ap=windowVals(S,on.ts+2*6e4,on.ts+30*6e4,s=>s.priv);
+    if(b.length&&a.length) lo.push({ts:e.ts,naB:median(b),naA:median(a),pB:median(bp),pA:median(ap)}); }
+  if(lo.length){
+    const x=lo.slice(-4); const kernelStays=x.every(v=>v.naA>v.naB*0.8);
+    add('info',tr('Effect of signing out','Effet des fermetures de session'),{conf:CONF.high,
+      hyp: kernelStays? tr('Signing out frees program memory but not unattributed memory: what grows lives in the kernel, not in your session.',"Fermer la session libère la mémoire des programmes mais pas la mémoire non attribuée : ce qui grossit vit dans le noyau, pas dans ta session.") : tr('Signing out lowers unattributed memory: part of it comes from session-bound components (graphics driver, dwm, shared memory).',"Fermer la session fait baisser la mémoire non attribuée : une partie vient d'éléments liés à la session (pilote graphique, dwm, mémoire partagée)."),
+      evidence:x.map(v=>tr(`${fmtDT(v.ts)}: programs ${go(v.pB)} → ${go(v.pA)}, unattributed ${go(v.naB)} → ${go(v.naA)}.`,`${fmtDT(v.ts)} : processus ${go(v.pB)} → ${go(v.pA)}, non attribuée ${go(v.naB)} → ${go(v.naA)}.`)),recs:[]});
+  }
+
+  /* -- 7. fast startup and kernel age */
+  const fastTotal=EV.filter(e=>e.k==='boot_fast').length;
+  if(FAST===1 || fastTotal){
+    add((leakSignals.length&&fastTotal)?'warn':'info',tr('Windows fast startup is on','Le démarrage rapide de Windows est actif'),{conf:CONF.high,
+      hyp:tr('With fast startup, “Shut down” hibernates the kernel and drivers instead of closing them. Kernel-side leaks therefore survive shutdowns: only “Restart” resets everything.',"Avec le démarrage rapide, « Arrêter » met le noyau et les pilotes en veille prolongée au lieu de les fermer. Les fuites côté noyau survivent donc aux arrêts : seul « Redémarrer » remet tout à zéro."),
+      evidence:[fastTotal?tr(`${fastTotal} fast startup(s) recorded.`,`${fastTotal} démarrage(s) rapide(s) enregistré(s).`):null, CUR&&CUR.fast?tr(`The current kernel has already gone through ${CUR.fast} shutdown(s) / power-on(s) without being reset.`,`Le noyau actuel a déjà traversé ${CUR.fast} arrêt(s) / rallumage(s) sans être réinitialisé.`):null, FAST===1?tr('The setting is on in Windows.','Réglage actif dans Windows.'):null].filter(Boolean),
+      recs:[tr('Use “Restart” when memory is high.','Utiliser « Redémarrer » quand la mémoire est haute.'),tr('Or turn fast startup off: Control Panel → Power Options → “Choose what the power buttons do” → “Change settings that are currently unavailable” → untick “Turn on fast startup”.',"Ou désactiver le démarrage rapide : Panneau de configuration → Options d'alimentation → « Choisir l'action des boutons d'alimentation » → « Modifier des paramètres actuellement non disponibles » → décocher « Activer le démarrage rapide ».")]});
+  }
+  if(ageKernel>7*DAY){
+    add(leakSignals.length?'warn':'info',tr('The kernel has not been restarted for a long time',"Le noyau n'a pas été redémarré depuis longtemps"),{conf:CONF.high,
+      hyp:tr('The longer the kernel runs, the more time a small driver leak has to accumulate.',"Plus le noyau tourne longtemps, plus une petite fuite de pilote a le temps de s'accumuler."),
+      evidence:[tr(`Last cold boot: ${fmtDTlong(LAST.bts)} (${fmtDur(ageKernel)} ago).`,`Dernier démarrage à froid : ${fmtDTlong(LAST.bts)} (il y a ${fmtDur(ageKernel)}).`)],
+      recs:[tr('Restart (not just shut down) at least once a week.','Redémarrer (et pas seulement arrêter) au moins une fois par semaine.')]});
+  }
+
+  /* -- 8. memory pressure */
+  {
+    const pts=inRange(LAST.ts-7*DAY,LAST.ts); const low=pts.filter(s=>s.avail<s.tot*0.1).length;
+    if(pts.length>=60 && low/pts.length>=0.05){
+      add(low/pts.length>=0.2?'crit':'warn',tr('Available memory is often very low','La mémoire disponible est souvent très basse'),{conf:CONF.high,
+        hyp:tr('Below 10% available memory, Windows empties its cache and uses the page file: the PC slows down.',"Sous 10 % de mémoire disponible, Windows vide son cache et utilise le fichier d'échange : le PC ralentit."),
+        evidence:[tr(`Less than 10% available during ${pc(low/pts.length)} of the readings over the last 7 days.`,`Moins de 10 % disponible pendant ${pc(low/pts.length)} du temps relevé sur les 7 derniers jours.`)],
+        recs:[tr('Deal with the leaks detected above first.',"Traiter d'abord les fuites détectées ci-dessus."),tr('Close unused programs.','Fermer les programmes inutilisés.')]});
+    }
+    if(LAST.mod>=1536){
+      add('info',tr('Many modified pages waiting','Beaucoup de pages modifiées en attente'),{conf:CONF.medium,
+        hyp:tr('These pages wait to be written to the page file. A high, lasting value often goes with committed memory far above RAM.',"Ces pages attendent d'être écrites dans le fichier d'échange. Une valeur haute et durable va souvent avec une mémoire validée très supérieure à la RAM."),
+        evidence:[tr(`Modified pages: ${mo(LAST.mod)}.`,`Pages modifiées : ${mo(LAST.mod)}.`)],recs:[]});
+    }
+  }
+
+  /* -- 9. browsers and web apps */
+  {
+    const groups={};
+    for(const a of (LAST.p||[])){ if(BROWSERS.test(a[0])){ groups[a[0]]=(groups[a[0]]||0)+a[1]; } }
+    const tot=Object.values(groups).reduce((x,y)=>x+y,0);
+    const names=Object.keys(groups);
+    if(tot>=2500){
+      add('info',tr('Browsers and web apps take a good share of RAM','Les navigateurs et applications web occupent une bonne part de la RAM'),{conf:CONF.high,
+        hyp:tr('Every tab, extension and web app (Claude, WebView2…) has its own processes.','Chaque onglet, extension et application web (Claude, WebView2…) a ses propres processus.'),
+        evidence:[tr('Total: ','Total : ')+go(tot)+' — '+names.sort((a,b)=>groups[b]-groups[a]).map(n=>`${n} ${mo(groups[n])}`).join(', ')+'.'],
+        recs:[(groups.chrome&&groups.vivaldi)?tr('Chrome and Vivaldi are open at the same time: closing one easily frees 1 to 2 GB.','Chrome et Vivaldi sont ouverts en même temps : en fermer un libère facilement 1 à 2 Go.'):tr('Close unused tabs or turn on tab sleeping.','Fermer les onglets inutilisés ou activer la mise en veille des onglets.')]});
+    }
+  }
+
+  /* -- 10. suspects */
+  if(leakSignals.some(x=>x==='na'||x==='np'||x==='hist')){
+    const present=SUSPECTS.filter(s=>(D.names||[]).some(n=>s.re.test(n)));
+    if(present.length){
+      add('info',tr('Leads to test to find the driver at fault','Pistes à tester pour trouver le pilote en cause'),{conf:CONF.low,
+        hyp:tr('No proof at this stage: these are the components installed on this PC that add kernel drivers and could therefore cause this kind of leak.','Aucune preuve à ce stade : ce sont les composants installés sur ce PC qui ajoutent des pilotes noyau et sont donc capables de provoquer ce type de fuite.'),
+        evidence:present.map(s=>`${s.n}${tr(': ',' : ')}${s.w}.`),
+        recs:[tr('Test one suspect at a time: disable or uninstall it, restart, let it run for a day and compare the growth rate of unattributed memory in MemWatch.','Tester un suspect à la fois : le désactiver ou le désinstaller, redémarrer, puis laisser tourner une journée et comparer le rythme de croissance de la mémoire non attribuée dans MemWatch.'),tr('Start with those you do not use every day.','Commencer par ceux qui ne servent pas tous les jours.'),tr('Export the data for Claude (right-click the icon): the export lists every driver with its version.',"Exporter les données pour Claude (clic droit sur l'icône) : l'export contient la liste et la version de tous les pilotes.")]});
+    }
+  }
+
+  /* -- 11. data volume */
+  if(spanAll<24){
+    add('info',tr('Still collecting','Collecte encore jeune'),{conf:'',
+      hyp:tr(`${fmtDur(spanAll*H)} of readings so far. Trends become reliable after about 24 h, and before/after comparisons after a full restart.`,`${fmtDur(spanAll*H)} de relevés pour l'instant. Les tendances deviennent fiables après environ 24 h, et la comparaison avant/après après un redémarrage complet.`),recs:[]});
+  }
+  if(!F.some(f=>f.sev==='crit'||f.sev==='warn')){
+    add('ok',tr('Nothing abnormal detected so far',"Rien d'anormal détecté pour le moment"),{conf:'',hyp:tr('No suspicious growth of kernel memory, pools or programs over the analysed period.',"Aucune croissance suspecte de la mémoire noyau, des pools ou des programmes sur la période analysée."),recs:[]});
+  }
+  const order={crit:0,warn:1,info:2,ok:3};
+  F.sort((a,b)=>order[a.sev]-order[b.sev]);
+  return F;
+}
+const FINDINGS = analyze();
+
+/* ======================================================================= header and KPIs */
+const sevLabel={crit:tr('Critical','Critique'),warn:tr('Warning','Attention'),info:'Info',ok:'OK'};
+function renderHeader(){
+  document.getElementById('genInfo').textContent = D.gen? tr(`data of ${fmtDT(pt(D.gen))} · ${D.host||''}`,`données du ${fmtDT(pt(D.gen))} · ${D.host||''}`) : tr('no data loaded','aucune donnée chargée');
+  if(!LAST){ document.getElementById('noData').classList.remove('hidden'); return; }
+  const k=[];
+  const usedPct=LAST.used/LAST.tot;
+  k.push({l:tr('Used memory','Mémoire utilisée'),v:go(LAST.used),s:tr(`of ${go(LAST.tot)} (${pc(usedPct)}) · available ${go(LAST.avail)}`,`sur ${go(LAST.tot)} (${pc(usedPct)}) · disponible ${go(LAST.avail)}`),c:usedPct>=0.85?'bad':usedPct>=0.7?'mid':''});
+  k.push({l:tr('Programs (private RAM)','Programmes (RAM privée)'),v:go(LAST.priv),s:tr(`${LAST.n} processes`,`${LAST.n} processus`)});
+  const naD = CUR? LAST.na-CUR.head.na : 0;
+  k.push({l:tr('Unattributed (kernel, page tables…)','Non attribuée (noyau, tables de pages…)'),v:go(LAST.na),s: CUR? tr(`${sgn(naD,go)} since the kernel started`,`${sgn(naD,go)} depuis le démarrage du noyau`) : '',c: (CUR&&naD>2048)?'bad':(CUR&&naD>1024)?'mid':''});
+  k.push({l:tr('Kernel pools','Pools noyau'),v:go(LAST.pp+LAST.np),s:tr(`paged ${mo(LAST.pp)} · non-paged ${mo(LAST.np)}`,`paginé ${mo(LAST.pp)} · non paginé ${mo(LAST.np)}`),c:LAST.np>=2048?'bad':LAST.np>=1024?'mid':''});
+  k.push({l:tr('Committed memory','Mémoire validée'),v:go(LAST.com),s:tr(`of ${go(LAST.lim)} (${pc(LAST.com/LAST.lim)})`,`sur ${go(LAST.lim)} (${pc(LAST.com/LAST.lim)})`),c:LAST.com/LAST.lim>=0.9?'bad':LAST.com/LAST.lim>=0.8?'mid':''});
+  k.push({l:tr('Kernel started','Noyau démarré il y a'),v:tr(fmtDur(NOW-LAST.bts)+' ago',fmtDur(NOW-LAST.bts)),s:tr('cold boot: ','démarrage à froid : ')+fmtDT(LAST.bts)+(CUR&&CUR.fast?tr(` · ${CUR.fast} fast startup(s) since`,` · ${CUR.fast} démarrage(s) rapide(s) depuis`):''),c:(NOW-LAST.bts)>7*DAY?'mid':''});
+  document.getElementById('kpis').innerHTML=k.map(x=>`<div class="kpi ${x.c||''}"><div class="l">${esc(x.l)}</div><div class="v">${esc(x.v)}</div><div class="s">${esc(x.s)}</div></div>`).join('');
+}
+const LBL={conf:tr('Confidence: ','Confiance : '),hyp:tr('Hypothesis','Hypothèse'),ev:tr('What the data shows','Ce que montrent les données'),rec:tr('Recommendations','Recommandations')};
+function renderFindings(){
+  document.getElementById('findings').innerHTML=FINDINGS.map(f=>`<div class="find ${f.sev}">
+    <h3><span class="sev ${f.sev}">${sevLabel[f.sev]}</span>${esc(f.title)}</h3>
+    ${f.conf?`<div class="meta">${LBL.conf}${esc(f.conf)}</div>`:''}
+    ${f.hyp?`<div class="lbl">${LBL.hyp}</div><div>${esc(f.hyp)}</div>`:''}
+    ${f.evidence&&f.evidence.length?`<div class="lbl">${LBL.ev}</div><ul>${f.evidence.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}
+    ${f.recs&&f.recs.length?`<div class="lbl">${LBL.rec}</div><ul>${f.recs.map(r=>`<li>${r}</li>`).join('')}</ul>`:''}
+  </div>`).join('');
+}
+const SESS_HEAD=[tr('Kernel booted','Noyau démarré le'),tr('Recorded','Durée relevée'),tr('Fast startups','Démarrages rapides'),tr('Sign-outs','Fermetures de session'),tr('Used start → end','Utilisée début → fin'),tr('Programs start → end','Programmes début → fin'),tr('Unattributed start → end','Non attribuée début → fin'),tr('Unattributed rate','Rythme non attribuée'),tr('Non-paged pool','Pool non paginé')];
+const PER_DAY=tr('/d','/j');
+function renderSessions(){
+  const t=document.getElementById('sessTable');
+  if(!SESS.length){ t.innerHTML=`<tr><td class="mut">${tr('No data yet.','Pas encore de données.')}</td></tr>`; return; }
+  const rows=[...SESS].reverse().map(g=>{
+    const slope=g.trNa&&g.spanH>=6? g.trNa.b*24 : null;
+    return `<tr><td>${fmtDT(g.bts)}${g===CUR?` <span class="sev info">${tr('current','actuelle')}</span>`:''}</td><td class="n">${fmtDur(g.end-g.start)}</td><td class="n">${g.fast}</td><td class="n">${g.logoffs}</td>
+      <td class="n">${go(g.head.used)} → ${go(g.tail.used)}</td><td class="n">${go(g.head.priv)} → ${go(g.tail.priv)}</td><td class="n">${go(g.head.na)} → ${go(g.tail.na)}</td>
+      <td class="n">${slope==null?'–':sgn(slope,mo)+PER_DAY}</td><td class="n">${mo(g.head.np)} → ${mo(g.tail.np)}</td></tr>`; }).join('');
+  t.innerHTML=`<thead><tr>${SESS_HEAD.map((h,i)=>`<th class="${i?'n':''}">${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
+}
+
+/* ======================================================================= charts */
+const view={t0:0,t1:1};
+const charts=[];
+const tipEl=document.getElementById('tip');
+function hideTip(){ tipEl.style.display='none'; }
+function showTip(html,cx,cy){ tipEl.innerHTML=html; tipEl.style.display='block'; const w=tipEl.offsetWidth,h=tipEl.offsetHeight; let x=cx+16,y=cy+12; if(x+w>innerWidth-8) x=cx-w-16; if(y+h>innerHeight-8) y=Math.max(8,innerHeight-h-8); tipEl.style.left=x+'px'; tipEl.style.top=y+'px'; }
+function dataBounds(){ return S.length? [S[0].ts, Math.max(LAST.ts,NOW)] : [NOW-H,NOW]; }
+function clampView(){ const [a,b]=dataBounds(); const span=view.t1-view.t0; const pad=Math.max(span*0.02,60e3);
+  if(span>(b-a)+2*pad){ view.t0=a-pad; view.t1=b+pad; return; }
+  if(view.t0<a-pad){ view.t0=a-pad; view.t1=view.t0+span; } if(view.t1>b+pad){ view.t1=b+pad; view.t0=view.t1-span; } }
+function setRange(h){ const [a,b]=dataBounds(); const end=b; const start=h? end-h*H : a; const pad=(end-start)*0.01; view.t0=start; view.t1=end+pad; clampView(); markRange(h); redrawAll(); }
+function markRange(h){ document.querySelectorAll('#rangeBar button,#rangeBar2 button').forEach(b=>b.classList.toggle('on', h!=null && +b.dataset.h===h)); }
+let rafPending=false;
+function redrawAll(){ if(rafPending) return; rafPending=true; requestAnimationFrame(()=>{ rafPending=false; charts.forEach(c=>c.draw()); scheduleProcTable(); }); }
+
+const TICKS=[5*6e4,15*6e4,30*6e4,H,3*H,6*H,12*H,DAY,2*DAY,7*DAY,14*DAY,30*DAY];
+class TimeChart{
+  constructor(el,cfg){
+    this.el=el; this.cfg=cfg; this.ctx=el.getContext('2d'); this.hx=null; this.L=60; this.pw=1; this.drawn=[];
+    el.style.height=cfg.h+'px';
+    el.addEventListener('wheel',e=>{ e.preventDefault(); const r=el.getBoundingClientRect(); const t=this.x2t(e.clientX-r.left); const f=e.deltaY>0?1.25:0.8;
+      const t0=t-(t-view.t0)*f, t1=t+(view.t1-t)*f; if(t1-t0<15*6e4) return; view.t0=t0; view.t1=t1; clampView(); markRange(null); redrawAll(); },{passive:false});
+    let drag=null;
+    el.addEventListener('mousedown',e=>{ drag={x:e.clientX,t0:view.t0,t1:view.t1}; el.classList.add('drag'); hideTip(); });
+    window.addEventListener('mouseup',()=>{ if(drag){ drag=null; el.classList.remove('drag'); } });
+    window.addEventListener('mousemove',e=>{ if(!drag) return; const dt=(e.clientX-drag.x)/this.pw*(drag.t1-drag.t0); view.t0=drag.t0-dt; view.t1=drag.t1-dt; clampView(); markRange(null); redrawAll(); });
+    el.addEventListener('mousemove',e=>{ if(drag) return; const r=el.getBoundingClientRect(); this.hx=e.clientX-r.left; this.draw(); this.tooltip(e.clientX,e.clientY); });
+    el.addEventListener('mouseleave',()=>{ this.hx=null; this.draw(); hideTip(); });
+    el.addEventListener('dblclick',()=>setRange(0));
+  }
+  x2t(x){ return view.t0+(x-this.L)/this.pw*(view.t1-view.t0); }
+  draw(){
+    const el=this.el, cfg=this.cfg, dpr=window.devicePixelRatio||1, W=el.clientWidth, Hh=cfg.h;
+    if(!W) return;
+    if(el.width!==Math.round(W*dpr)||el.height!==Math.round(Hh*dpr)){ el.width=Math.round(W*dpr); el.height=Math.round(Hh*dpr); }
+    const c=this.ctx; c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,W,Hh);
+    const L=this.L, R=14, T=cfg.events?24:12, B=24, pw=W-L-R, ph=Hh-T-B; this.pw=pw;
+    const {t0,t1}=view; const X=t=>L+(t-t0)/(t1-t0)*pw;
+    const series=cfg.series();
+    const i0=Math.max(0,lowerBound(t0)-1), i1=Math.min(S.length,lowerBound(t1)+1);
+    const vis=S.slice(i0,i1);
+    const bucketMs=(t1-t0)/pw;
+    let ds=vis;
+    if(vis.length>pw){ ds=[]; let cur=null,key=null; const pick=cfg.pick||(s=>s.used);
+      for(const s of vis){ const k=Math.floor((s.ts-t0)/bucketMs); if(k!==key){ if(cur) ds.push(cur); key=k; cur=s; } else if(pick(s)>pick(cur)) cur=s; } if(cur) ds.push(cur); }
+    this.drawn=ds;
+    const stack=series.filter(s=>s.stack), lines=series.filter(s=>!s.stack);
+    let yMax=cfg.yMin||1;
+    for(const s of ds){ let sum=0; for(const sr of stack) sum+=Math.max(0,sr.get(s)||0); yMax=Math.max(yMax,sum); for(const sr of lines){ const v=sr.get(s); if(v!=null&&!isNaN(v)) yMax=Math.max(yMax,v);} }
+    if(cfg.yCap) yMax=Math.max(yMax,cfg.yCap(ds));
+    yMax*=1.06;
+    const unit=cfg.unit||'mo';
+    const step= (unit==='mo'&&yMax>=2048)? niceStep(yMax/1024/5)*1024 : niceStep(yMax/5); yMax=Math.ceil(yMax/step)*step;
+    const Y=v=>T+ph-(v/yMax)*ph;
+    c.font='11px Segoe UI, sans-serif'; c.fillStyle='#8a929c'; c.strokeStyle='#2a2f37'; c.lineWidth=1; c.textAlign='right'; c.textBaseline='middle';
+    for(let v=0; v<=yMax+1e-9; v+=step){ const y=Math.round(Y(v))+0.5; c.beginPath(); c.moveTo(L,y); c.lineTo(L+pw,y); c.stroke(); c.fillText(fmtAxis(v,unit,step),L-6,y); }
+    let tStep=TICKS[TICKS.length-1]; for(const s of TICKS){ if(pw/((t1-t0)/s)>=95){ tStep=s; break; } }
+    c.textAlign='center'; c.textBaseline='top';
+    for(const tt of tickTimes(t0,t1,tStep)){ const x=Math.round(X(tt))+0.5; if(x<L||x>L+pw) continue; c.strokeStyle='#242931'; c.beginPath(); c.moveTo(x,T); c.lineTo(x,T+ph); c.stroke(); c.fillStyle='#8a929c'; c.fillText(tickLabel(tt,tStep),x,T+ph+6); }
+    c.save(); c.beginPath(); c.rect(L,T,pw,ph); c.clip();
+    // segments (gaps while the PC was off)
+    const segs=[]; let seg=[];
+    for(let i=0;i<ds.length;i++){ const s=ds[i]; if(seg.length){ const p=seg[seg.length-1]; const gap=Math.max((p.agg||s.agg)?50*6e4:5*6e4, 3*bucketMs); if(s.ts-p.ts>gap){ segs.push(seg); seg=[]; } } seg.push(s); }
+    if(seg.length) segs.push(seg);
+    for(const sg0 of segs){
+      let sg=sg0; const xs=sg.map(s=>X(s.ts)); if(sg.length===1){ xs.push(xs[0]+2); sg=[sg[0],sg[0]]; }
+      let base=sg.map(()=>0);
+      for(const sr of stack){ const top=sg.map((s,i)=>base[i]+Math.max(0,sr.get(s)||0));
+        c.beginPath(); for(let i=0;i<sg.length;i++){ const y=Y(top[i]); i?c.lineTo(xs[i],y):c.moveTo(xs[i],y); } for(let i=sg.length-1;i>=0;i--) c.lineTo(xs[i],Y(base[i])); c.closePath();
+        c.fillStyle=sr.color+'d0'; c.fill(); base=top; }
+      for(const sr of lines){ c.beginPath(); let pen=false; c.strokeStyle=sr.color; c.lineWidth=sr.w||1.6; c.setLineDash(sr.dash||[]);
+        for(let i=0;i<sg.length;i++){ const v=sr.get(sg[i]); if(v==null||isNaN(v)){ pen=false; continue; } const y=Y(v); if(pen) c.lineTo(xs[i],y); else { c.moveTo(xs[i],y); pen=true; } }
+        c.stroke(); c.setLineDash([]); }
+    }
+    if(cfg.capLine){ const v=cfg.capLine(); if(v){ c.strokeStyle='#ffffff55'; c.setLineDash([4,4]); c.beginPath(); c.moveTo(L,Y(v)); c.lineTo(L+pw,Y(v)); c.stroke(); c.setLineDash([]); c.fillStyle='#ffffff88'; c.textAlign='left'; c.textBaseline='bottom'; c.fillText(tr('Total RAM ','RAM totale ')+go(v),L+6,Y(v)-2); } }
+    c.restore();
+    this.evShown=[];
+    if(cfg.events){ c.textAlign='center'; c.textBaseline='bottom'; c.font='13px Segoe UI Symbol, Segoe UI Emoji, sans-serif';
+      for(const e of EV){ if(!evOn[e.k]||e.ts<t0||e.ts>t1) continue; const k=EVK[e.k]||{c:'#888',g:'•'}; const x=Math.round(X(e.ts))+0.5;
+        c.strokeStyle=k.c+'aa'; c.setLineDash([3,3]); c.beginPath(); c.moveTo(x,T); c.lineTo(x,T+ph); c.stroke(); c.setLineDash([]);
+        c.fillStyle=k.c; c.fillText(k.g,x,T-3); this.evShown.push({x,e}); } }
+    if(this.hx!=null && this.hx>=L && this.hx<=L+pw){ c.strokeStyle='#ffffff66'; c.beginPath(); c.moveTo(Math.round(this.hx)+0.5,T); c.lineTo(Math.round(this.hx)+0.5,T+ph); c.stroke(); }
+  }
+  tooltip(cx,cy){
+    if(this.hx==null||this.hx<this.L||this.hx>this.L+this.pw||!this.drawn.length){ hideTip(); return; }
+    const t=this.x2t(this.hx); let best=null,bd=Infinity; for(const s of this.drawn){ const d=Math.abs(s.ts-t); if(d<bd){bd=d;best=s;} }
+    const tol=Math.max(10*6e4,(view.t1-view.t0)/this.pw*12);
+    const evs=(this.evShown||[]).filter(o=>Math.abs(o.x-this.hx)<=7).map(o=>o.e);
+    if(!best||bd>tol){ if(evs.length) showTip(evs.map(e=>`<div><b>${esc(evLabel(e.k))}</b> · ${fmtDT(e.ts)}${e.d?' · '+esc(evDetail(e)):''}</div>`).join(''),cx,cy); else hideTip(); return; }
+    showTip(this.cfg.tip(best,evs),cx,cy);
+  }
+}
+function niceStep(x){ const p=Math.pow(10,Math.floor(Math.log10(Math.max(x,1e-9)))); const f=x/p; return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p; }
+function fmtAxis(v,unit,step){ if(unit==='n') return nf0.format(v); if(step>=512) return nf1.format(v/1024).replace(/[.,]0$/,'')+UGB; return nf0.format(v)+UMB; }
+function tickTimes(t0,t1,step){ const out=[]; if(step<DAY){ const d=new Date(t0); d.setMinutes(0,0,0); let t=d.getTime(); while(t<t0) t+=step; for(;t<=t1;t+=step) out.push(t); }
+  else { const d=new Date(t0); d.setHours(0,0,0,0); const n=Math.round(step/DAY); while(d.getTime()<t0) d.setDate(d.getDate()+1); for(;d.getTime()<=t1;d.setDate(d.getDate()+n)) out.push(d.getTime()); } return out; }
+function tickLabel(t,step){ const d=new Date(t); const dm=two(d.getDate())+'/'+two(d.getMonth()+1); if(step>=DAY) return dm; if(d.getHours()===0&&d.getMinutes()===0) return dm; return two(d.getHours())+':'+two(d.getMinutes()); }
+
+/* -- main chart */
+const LAYERS=[
+  {k:'priv',label:tr('Programs (private RAM)','Programmes (RAM privée)'),color:'#4e8ff7',get:s=>s.priv},
+  {k:'fc',label:tr('System file cache','Cache fichiers système'),color:'#7d8ba0',get:s=>s.fc},
+  {k:'pp',label:tr('Paged pool','Pool paginé'),color:'#c9a227',get:s=>s.pp},
+  {k:'np',label:tr('Non-paged pool','Pool non paginé'),color:'#e07b39',get:s=>s.np},
+  {k:'drv',label:tr('Drivers + kernel code','Pilotes + code noyau'),color:'#9b6bd6',get:s=>(s.drv||0)+(s.code||0)},
+  {k:'mod',label:tr('Modified pages','Pages modifiées'),color:'#3bb273',get:s=>s.mod},
+  {k:'na',label:tr('Unattributed (page tables, hypervisor, shared memory…)','Non attribuée (tables de pages, hyperviseur, mémoire partagée…)'),color:'#e0457b',get:s=>s.na},
+];
+const USED_LBL=tr('Used (total)','Utilisée (total)');
+const mainSeries=()=>LAYERS.map(l=>Object.assign({stack:true},l)).concat([{label:USED_LBL,color:'#ffffff',get:s=>s.used,w:1.4}]);
+function topProcHtml(s,n){ const arr=(s.p||[]).slice().sort((a,b)=>b[1]-a[1]).slice(0,n); return arr.map(a=>`<tr><td>${esc(a[0])}${a[3]>1?` <span class="mut">×${a[3]}</span>`:''}</td><td class="n">${mo(a[1])}</td></tr>`).join(''); }
+function evTipHtml(evs){ return evs.length? `<div class="sub">${tr('Events','Événements')}</div>`+evs.map(e=>`<div>${esc((EVK[e.k]||{}).g||'')} ${esc(evLabel(e.k))} · ${fmtDT(e.ts)}${e.d?' · '+esc(evDetail(e)):''}</div>`).join('') : ''; }
+const cMain=new TimeChart(document.getElementById('cMain'),{h:380,events:true,series:mainSeries,capLine:()=>TOT,yCap:()=>TOT,
+  tip:(s,evs)=>`<div class="h">${fmtDT(s.ts)}${s.agg?` <span class="mut">${tr('(15-min average)','(moyenne sur 15 min)')}</span>`:''}</div><table>
+    <tr><td><b>${tr('Used','Utilisée')}</b></td><td class="n"><b>${go(s.used)}</b></td></tr>
+    ${[...LAYERS].reverse().map(l=>`<tr><td><span class="dot" style="background:${l.color}"></span>${esc(l.label)}</td><td class="n">${mo(l.get(s)||0)}</td></tr>`).join('')}
+    <tr><td class="mut">${tr('Available','Disponible')}</td><td class="n mut">${go(s.avail)}</td></tr>${s.agg&&s.mx?`<tr><td class="mut">${tr('Peak in slot','Pic de la tranche')}</td><td class="n mut">${go(s.mx)}</td></tr>`:''}</table>
+    <div class="sub">${tr('Biggest programs','Plus gros programmes')}</div><table>${topProcHtml(s,6)}</table>${evTipHtml(evs)}`});
+charts.push(cMain);
+document.getElementById('lgMain').innerHTML=LAYERS.map(l=>`<span><i style="background:${l.color}"></i>${esc(l.label)}</span>`).join('')+`<span><i style="background:#fff;height:2px;vertical-align:3px"></i>${USED_LBL}</span>`;
+
+/* -- committed memory */
+const COMMIT=[
+  {label:tr('Limit (RAM + page file)',"Limite (RAM + fichier d'échange)"),color:'#8a929c',get:s=>s.lim,dash:[5,4]},
+  {label:tr('Committed (total)','Validée (totale)'),color:'#f0a028',get:s=>s.com,w:2},
+  {label:tr('Committed by processes','Validée par les processus'),color:'#4e8ff7',get:s=>s.pcom},
+  {label:tr('Used in RAM','Utilisée en RAM'),color:'#ffffff',get:s=>s.used,w:1.2},
+];
+const cCommit=new TimeChart(document.getElementById('cCommit'),{h:220,events:false,series:()=>COMMIT,pick:s=>s.com,
+  tip:(s)=>`<div class="h">${fmtDT(s.ts)}</div><table>${COMMIT.map(l=>`<tr><td><span class="dot" style="background:${l.color}"></span>${esc(l.label)}</td><td class="n">${go(l.get(s))}</td></tr>`).join('')}
+    <tr><td class="mut">${tr('Committed outside processes','Validée hors processus')}</td><td class="n mut">${go(Math.max(0,s.com-s.pcom))}</td></tr></table>`});
+charts.push(cCommit);
+document.getElementById('lgCommit').innerHTML=COMMIT.map(l=>`<span><i style="background:${l.color}"></i>${esc(l.label)}</span>`).join('');
+
+/* -- processes */
+const PCOL=['#4e8ff7','#f0a028','#46be6e','#e0457b','#9b6bd6','#4ec9f7','#c9a227','#ff7f50','#a3d977','#d98cd9','#7fd1c7','#e6e6e6'];
+let procMetric=1; let procSel=null; let procSort={k:'g',d:-1};
+const metricName=m=>METRICS[m][LANG==='fr'?1:0];
+function procColor(n){ const i=(procSel||[]).indexOf(n); return PCOL[(i<0?0:i)%PCOL.length]; }
+const cProc=new TimeChart(document.getElementById('cProc'),{h:340,events:true,unit:'mo',pick:s=>s.used,
+  series:()=> (procSel||[]).map(n=>({label:n,color:procColor(n),get:s=>{ const a=s.pm[n]; return a? a[procMetric] : null; },w:1.8})),
+  tip:(s,evs)=>{ const rows=(procSel||[]).map(n=>({n,v:s.pm[n]?s.pm[n][procMetric]:null})).sort((a,b)=>(b.v||0)-(a.v||0));
+    return `<div class="h">${fmtDT(s.ts)} · ${metricName(procMetric)}</div><table>${rows.map(r=>`<tr><td><span class="dot" style="background:${procColor(r.n)}"></span>${esc(r.n)}</td><td class="n">${r.v==null?`<span class="mut">${tr('not in top','hors top')}</span>`:(procMetric===4?nf0.format(r.v):mo(r.v))}</td></tr>`).join('')}</table>${evTipHtml(evs)}`; }});
+charts.push(cProc);
+function updateProcUnit(){ cProc.cfg.unit= procMetric===4?'n':'mo'; }
+let procTimer=null;
+function scheduleProcTable(){ if(procTimer) clearTimeout(procTimer); procTimer=setTimeout(renderProcTable,150); }
+function procStats(){
+  const pts=inRange(view.t0,view.t1); const map=new Map();
+  for(const s of pts){ for(const n in s.pm){ let o=map.get(n); if(!o){ o={n,pts:[]}; map.set(n,o);} o.pts.push(s);} }
+  const out=[];
+  for(const o of map.values()){
+    const vals=o.pts.map(s=>s.pm[o.n][procMetric]); const last=o.pts[o.pts.length-1].pm[o.n];
+    const r=o.pts.length>=5? trend(o.pts,s=>s.pm[o.n][procMetric]) : null;
+    out.push({n:o.n,cur:last[procMetric],cnt:last[3],min:Math.min(...vals),max:Math.max(...vals),pres:o.pts.length/Math.max(1,pts.length),b:r?r.b:0,r2:r?r.r2:0,g:r?r.b*r.spanH:0});
+  }
+  return out;
+}
+const PROC_HEAD=[['n',tr('Process','Processus'),''],['cur',tr('Now','Actuel'),'n'],['min','Min','n'],['max','Max','n'],['g',tr('Change (trend)','Variation (tendance)'),'n'],['b',tr('Per hour','Par heure'),'n'],['r2',tr('Reliability R²','Fiabilité R²'),'n'],['pres',tr('Present','Présent'),'n']];
+function renderProcTable(){
+  const st=procStats();
+  if(procSel===null){ procSel=st.slice().sort((a,b)=>b.max-a.max).slice(0,6).map(x=>x.n); cProc.draw(); }
+  const k=procSort.k, d=procSort.d; st.sort((a,b)=> (typeof a[k]==='string'? a[k].localeCompare(b[k]) : (a[k]-b[k]))*d);
+  const f=v=>procMetric===4? nf0.format(v) : mo(v);
+  document.getElementById('procTable').innerHTML=`<thead><tr><th></th>${PROC_HEAD.map(h=>`<th class="${h[2]}" data-k="${h[0]}">${h[1]}${procSort.k===h[0]?(procSort.d<0?' ▾':' ▴'):''}</th>`).join('')}</tr></thead><tbody>`+
+    st.map(x=>{ const on=procSel.includes(x.n); return `<tr class="${on?'sel':''}"><td><input type="checkbox" data-n="${esc(x.n)}" ${on?'checked':''}></td><td>${on?`<span class="dot" style="background:${procColor(x.n)}"></span>`:''}${esc(x.n)}${x.cnt>1?` <span class="mut">×${x.cnt}</span>`:''}</td>
+      <td class="n">${f(x.cur)}</td><td class="n">${f(x.min)}</td><td class="n">${f(x.max)}</td><td class="n">${x.g?sgn(x.g,f):'–'}</td><td class="n">${x.b?sgn(x.b,f):'–'}</td><td class="n">${x.r2?nf1.format(x.r2):'–'}</td><td class="n">${pc(x.pres)}</td></tr>`; }).join('')+'</tbody>';
+  document.getElementById('lgProc').innerHTML=procSel.map(n=>`<span><i style="background:${procColor(n)}"></i>${esc(n)}</span>`).join('') || `<span>${tr('Tick processes in the table below.','Coche des processus dans le tableau ci-dessous.')}</span>`;
+}
+document.getElementById('procTable').addEventListener('click',e=>{
+  const th=e.target.closest('th[data-k]'); if(th){ const k=th.dataset.k; procSort= procSort.k===k? {k,d:-procSort.d} : {k,d:k==='n'?1:-1}; renderProcTable(); return; }
+  const cb=e.target.closest('input[data-n]'); if(cb){ const n=cb.dataset.n; if(cb.checked){ if(!procSel.includes(n)) procSel.push(n); } else procSel=procSel.filter(x=>x!==n); cProc.draw(); renderProcTable(); }
+});
+document.getElementById('metricBar').addEventListener('click',e=>{ const b=e.target.closest('button[data-m]'); if(!b) return; procMetric=+b.dataset.m; document.querySelectorAll('#metricBar button').forEach(x=>x.classList.toggle('on',x===b)); updateProcUnit(); cProc.draw(); renderProcTable(); });
+
+/* -- event toggles and table */
+function renderEvToggles(){
+  const kinds=Object.keys(EVK).filter(k=>EV.some(e=>e.k===k));
+  const html=kinds.length? `<span class="mut" style="margin-right:6px">${tr('Markers:','Repères :')}</span>`+kinds.map(k=>`<label class="ck"><input type="checkbox" data-k="${k}" ${evOn[k]?'checked':''}> <span style="color:${EVK[k].c}">${EVK[k].g}</span> ${esc(EVK[k].l)}</label>`).join('') : `<span class="mut">${tr('No events recorded yet.',"Aucun événement enregistré pour l'instant.")}</span>`;
+  document.getElementById('evToggles').innerHTML=html; document.getElementById('evToggles2').innerHTML=html;
+}
+function onEvToggle(e){ const cb=e.target.closest('input[data-k]'); if(!cb) return; evOn[cb.dataset.k]=cb.checked; try{ localStorage.setItem('mw_evOn',JSON.stringify(evOn)); }catch(x){} renderEvToggles(); renderEvTable(); redrawAll(); }
+document.getElementById('evToggles').addEventListener('change',onEvToggle);
+document.getElementById('evToggles2').addEventListener('change',onEvToggle);
+function renderEvTable(){
+  const rows=EV.filter(e=>evOn[e.k]).slice().reverse();
+  document.getElementById('evTable').innerHTML= rows.length? `<thead><tr><th>${tr('Date','Date')}</th><th>${tr('Event','Événement')}</th><th>${tr('Detail','Détail')}</th><th>${tr('Used memory just before','Mémoire utilisée juste avant')}</th><th>${tr('Source','Source')}</th></tr></thead><tbody>`+
+    rows.map(e=>{ const s=nearest(e.ts-60e3); const near= s&&Math.abs(s.ts-e.ts)<20*6e4? go(s.used) : '–';
+      return `<tr><td>${fmtDT(e.ts)}</td><td><span style="color:${(EVK[e.k]||{}).c||'#aaa'}">${esc((EVK[e.k]||{}).g||'')}</span> ${esc(evLabel(e.k))}</td><td>${esc(evDetail(e))}</td><td class="n">${near}</td><td class="mut">${e.src==='os'?'Windows':'MemWatch'}</td></tr>`; }).join('')+'</tbody>'
+    : `<tr><td class="mut">${tr('No events for the selected filters.','Aucun événement pour les filtres choisis.')}</td></tr>`;
+}
+
+/* ======================================================================= markdown export */
+function buildMarkdown(){
+  const L=[];
+  L.push(`# MemWatch - ${tr('analysis of','analyse du')} ${fmtDT(NOW)}`,'');
+  L.push(`${tr('PC','PC')}: ${D.host||'?'} · MemWatch ${D.ver||'?'} · ${tr('readings from','relevés du')} ${S.length?fmtDT(S[0].ts):'?'} ${tr('to','au')} ${LAST?fmtDT(LAST.ts):'?'} (${S.length} ${tr('points','points')}, ${EV.length} ${tr('events','événements')})`,'');
+  if(LAST){
+    L.push(tr('## Current state','## État actuel'),'');
+    L.push(`- ${tr('Used','Utilisée')}: ${go(LAST.used)} / ${go(LAST.tot)} · ${tr('available','disponible')} ${go(LAST.avail)}`);
+    L.push(`- ${tr('Programs (private RAM)','Programmes (RAM privée)')}: ${go(LAST.priv)} · ${tr('unattributed','non attribuée')}: ${go(LAST.na)} · ${tr('paged pool','pool paginé')} ${mo(LAST.pp)} · ${tr('non-paged pool','pool non paginé')} ${mo(LAST.np)} · ${tr('drivers','pilotes')} ${mo(LAST.drv+LAST.code)} · cache ${mo(LAST.fc)} · ${tr('modified','modifiées')} ${mo(LAST.mod)}`);
+    L.push(`- ${tr('Committed','Validée')}: ${go(LAST.com)} / ${go(LAST.lim)} (${tr('by processes','par les processus')}: ${go(LAST.pcom)})`);
+    L.push(`- ${tr('Kernel started','Noyau démarré le')} ${fmtDT(LAST.bts)} (${fmtDur(NOW-LAST.bts)})`);
+    L.push(`- ${tr('Fast startup','Démarrage rapide')}: ${FAST===1?tr('on','activé'):FAST===0?tr('off','désactivé'):'?'} · VBS: ${SYS.vbs===2?tr('running','en cours'):SYS.vbs===1?tr('enabled, not running','activée, pas en cours'):SYS.vbs===0?tr('off','désactivée'):'?'}`,'');
+    L.push(tr('Biggest programs:','Plus gros programmes :'),'');
+    (LAST.p||[]).slice().sort((a,b)=>b[1]-a[1]).slice(0,12).forEach(a=>L.push(`- ${a[0]}: ${mo(a[1])} ${tr('private RAM','RAM privée')}, ${mo(a[2])} ${tr('committed','validée')}, ${a[3]} ${tr('processes','processus')}, ${a[4]} handles`));
+    L.push('');
+  }
+  L.push(tr('## Analyses and recommendations','## Analyses et recommandations'),'');
+  for(const f of FINDINGS){
+    L.push(`### [${sevLabel[f.sev]}] ${f.title}`); if(f.conf) L.push(LBL.conf+f.conf); L.push('');
+    if(f.hyp) L.push(`**${LBL.hyp}**: ${f.hyp}`,'');
+    if(f.evidence&&f.evidence.length){ L.push(`**${LBL.ev}**:`); f.evidence.forEach(e=>L.push('- '+e)); L.push(''); }
+    if(f.recs&&f.recs.length){ L.push(`**${LBL.rec}**:`); f.recs.forEach(r=>L.push('- '+r.replace(/<\/?b>/g,'**').replace(/<\/?code>/g,'`'))); L.push(''); }
+  }
+  L.push(tr('## Kernel sessions','## Sessions noyau'),'','| '+SESS_HEAD.join(' | ')+' |','|'+SESS_HEAD.map(()=>'---').join('|')+'|');
+  for(const g of SESS){ const sl=g.trNa&&g.spanH>=6? sgn(g.trNa.b*24,mo)+PER_DAY:'–'; L.push(`| ${fmtDT(g.bts)} | ${fmtDur(g.end-g.start)} | ${g.fast} | ${g.logoffs} | ${go(g.head.used)} → ${go(g.tail.used)} | ${go(g.head.priv)} → ${go(g.tail.priv)} | ${go(g.head.na)} → ${go(g.tail.na)} | ${sl} | ${mo(g.head.np)} → ${mo(g.tail.np)} |`); }
+  L.push('',tr('## Latest events','## Derniers événements'),'');
+  EV.slice(-40).reverse().forEach(e=>L.push(`- ${fmtDT(e.ts)} · ${evLabel(e.k)}${e.d?' · '+evDetail(e):''}`));
+  return L.join('\n');
+}
+document.getElementById('btnMd').addEventListener('click',()=>{
+  const blob=new Blob([buildMarkdown()],{type:'text/markdown;charset=utf-8'});
+  const a=document.createElement('a'); const d=new Date();
+  a.href=URL.createObjectURL(blob); a.download=`memwatch-analysis-${d.getFullYear()}${two(d.getMonth()+1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}.md`;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500);
+});
+document.getElementById('btnReload').addEventListener('click',()=>{ try{ sessionStorage.setItem('mw_tab',currentTab); sessionStorage.setItem('mw_view',JSON.stringify(view)); }catch(e){} location.reload(); });
+
+/* ======================================================================= tabs and start-up */
+let currentTab='analyse';
+function showTab(t){ currentTab=t; document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t)); document.querySelectorAll('section[data-tab]').forEach(s=>s.classList.toggle('hidden',s.dataset.tab!==t)); hideTip(); redrawAll(); if(t==='proc') renderProcTable(); }
+document.getElementById('tabs').addEventListener('click',e=>{ const b=e.target.closest('button[data-tab]'); if(b) showTab(b.dataset.tab); });
+document.getElementById('rangeBar').addEventListener('click',e=>{ const b=e.target.closest('button[data-h]'); if(b) setRange(+b.dataset.h); });
+document.getElementById('rangeBar2').addEventListener('click',e=>{ const b=e.target.closest('button[data-h]'); if(b) setRange(+b.dataset.h); });
+window.addEventListener('resize',redrawAll);
+
+renderHeader(); renderFindings(); renderSessions(); renderEvToggles(); renderEvTable();
+document.querySelectorAll('.dataInfo').forEach(el=>el.innerHTML = tr(
+  `${S.length} points (${MINS.length} minute readings over the last ${D.minuteHours||48} hours + ${AGGS.length} 15-minute averages), ${EV.length} events. Folder: <code>${esc(D.dataDir||'')}</code>. Kept for ${D.retention||90} days. Source code: <a href="${esc(D.repo||'')}" style="color:#4e8ff7">${esc(D.repo||'')}</a>.`,
+  `${S.length} points (${MINS.length} relevés minute sur les ${D.minuteHours||48} dernières heures + ${AGGS.length} moyennes de 15 min), ${EV.length} événements. Dossier : <code>${esc(D.dataDir||'')}</code>. Conservation : ${D.retention||90} jours. Code source : <a href="${esc(D.repo||'')}" style="color:#4e8ff7">${esc(D.repo||'')}</a>.`));
+let restored=false;
+try{ const t=sessionStorage.getItem('mw_tab'); const v=JSON.parse(sessionStorage.getItem('mw_view')||'null'); if(v&&v.t1>v.t0){ view.t0=v.t0; view.t1=v.t1; restored=true; markRange(null); } if(t){ sessionStorage.removeItem('mw_tab'); showTab(t); } }catch(e){}
+if(!restored) setRange(S.length && (LAST.ts-S[0].ts)>48*H ? 168 : 48); else redrawAll();
+</script>
+</body>
+</html>

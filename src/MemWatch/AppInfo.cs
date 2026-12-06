@@ -1,0 +1,54 @@
+using System;
+using System.IO;
+using System.Reflection;
+
+namespace MemWatch
+{
+    /// <summary>Application identity, version and well-known paths.</summary>
+    internal static class AppInfo
+    {
+        public const string Name = "MemWatch";
+        public const string Publisher = "BinaryRulez";
+        public const string RepoOwner = "BinaryRulez";
+        public const string RepoName = "MemWatch";
+        public const string ExeName = "MemWatch.exe";
+
+        public static string RepoUrl => "https://github.com/" + RepoOwner + "/" + RepoName;
+        public static string LatestReleaseApi => "https://api.github.com/repos/" + RepoOwner + "/" + RepoName + "/releases/latest";
+
+        public static readonly Version Version = Assembly.GetExecutingAssembly().GetName().Version;
+        public static string VersionText => Version.ToString(3);
+
+        public static string ExePath => Path.GetFullPath(Assembly.GetExecutingAssembly().Location);
+
+        private static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+        /// <summary>Where the program itself is installed (per user, no admin rights needed).</summary>
+        public static string InstallDir => Env("MEMWATCH_INSTALL_DIR") ?? Path.Combine(LocalAppData, "Programs", Name);
+        public static string InstalledExe => Path.Combine(InstallDir, ExeName);
+
+        /// <summary>Where data, settings and the generated dashboard live (kept across updates).</summary>
+        public static string HomeDir => Env("MEMWATCH_HOME") ?? Path.Combine(LocalAppData, Name);
+        public static string DataDir => Path.Combine(HomeDir, "data");
+        public static string MinuteDir => Path.Combine(DataDir, "minute");
+        public static string WebDir => Path.Combine(HomeDir, "web");
+        public static string SettingsFile => Path.Combine(HomeDir, "settings.json");
+        public static string LogFile => Path.Combine(DataDir, "memwatch.log");
+
+        public static bool IsRunningInstalled =>
+            string.Equals(ExePath.TrimEnd('\\'), Path.GetFullPath(InstalledExe).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+
+        public static void EnsureDirectories()
+        {
+            Directory.CreateDirectory(DataDir);
+            Directory.CreateDirectory(MinuteDir);
+            Directory.CreateDirectory(WebDir);
+        }
+
+        private static string Env(string name)
+        {
+            var v = Environment.GetEnvironmentVariable(name);
+            return string.IsNullOrWhiteSpace(v) ? null : v;
+        }
+    }
+}

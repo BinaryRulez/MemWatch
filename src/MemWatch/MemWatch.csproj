@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>MemWatch</AssemblyName>
+    <RootNamespace>MemWatch</RootNamespace>
+    <ApplicationIcon>Resources\MemWatch.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The version lives in /version.txt: bump it and push to main to publish a release. -->
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\version.txt').Trim())</Version>
+    <Product>MemWatch</Product>
+    <Company>BinaryRulez</Company>
+    <Authors>BinaryRulez</Authors>
+    <Copyright>Copyright (c) 2026 BinaryRulez</Copyright>
+    <Description>MemWatch - Windows memory monitor</Description>
+    <DebugType>embedded</DebugType>
+    <Deterministic>true</Deterministic>
+    <GenerateResourceUsePreserializedResources>false</GenerateResourceUsePreserializedResources>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Management" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\dashboard.html" LogicalName="MemWatch.dashboard.html" />
+    <EmbeddedResource Include="Resources\MemWatch.ico" LogicalName="MemWatch.app.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

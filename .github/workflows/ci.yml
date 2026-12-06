@@ -1,0 +1,107 @@
+name: CI
+
+# Every push and pull request is built and tested on Windows.
+# A push to main whose version.txt holds a version without a release publishes that release.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        shell: pwsh
+        run: |
+          $v = (Get-Content version.txt -Raw).Trim()
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "version.txt must contain MAJOR.MINOR.PATCH, found '$v'" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "Version $v"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Check dashboard
+        run: node tests/check-dashboard.mjs
+
+      - name: Build
+        run: dotnet build src/MemWatch/MemWatch.csproj -c Release -o out --nologo
+
+      - name: Smoke tests
+        shell: pwsh
+        run: ./tests/smoke.ps1 -Exe out/MemWatch.exe -ExpectedVersion ${{ steps.version.outputs.version }}
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item out/MemWatch.exe dist/
+          $hash = (Get-FileHash dist/MemWatch.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText("$PWD/dist/MemWatch.exe.sha256", "$hash  MemWatch.exe`n")
+          Get-Item dist/* | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MemWatch-${{ steps.version.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: MemWatch-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: Create the release if this version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "Release $tag already exists: nothing to publish."
+            exit 0
+          fi
+          # Release notes = the CHANGELOG section of this version.
+          awk -v v="$VERSION" '/^## \[/ { p = index($0, "[" v "]") > 0; next } p' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "MemWatch $VERSION" > notes.md
+          cat >> notes.md <<'NOTES'
+
+          ---
+          **Install or update** (PowerShell, no admin rights needed):
+          ```powershell
+          irm https://raw.githubusercontent.com/BinaryRulez/MemWatch/main/install.ps1 | iex
+          ```
+          Or download `MemWatch.exe` below and double-click it. Already installed? Right-click the tray icon › *Check for updates*.
+          NOTES
+          gh release create "$tag" dist/MemWatch.exe dist/MemWatch.exe.sha256 install.ps1 \
+            --title "MemWatch $VERSION" --notes-file notes.md --target "$GITHUB_SHA"

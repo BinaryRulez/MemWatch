@@ -14,8 +14,11 @@ $env:MEMWATCH_INSTALL_DIR = Join-Path $root 'install'
 $log = Join-Path $env:MEMWATCH_HOME 'data\memwatch.log'
 $Exe = (Resolve-Path $Exe).Path
 
-function Invoke-MemWatch([string]$Path, [string[]]$Arguments) {
-    $p = Start-Process -FilePath $Path -ArgumentList $Arguments -Wait -PassThru
+# Waits for the process itself only (Start-Process -Wait would also wait for the tray app the installer starts).
+function Invoke-MemWatch([string]$Path, [string[]]$Arguments, [int]$TimeoutSeconds = 120) {
+    $p = Start-Process -FilePath $Path -ArgumentList $Arguments -PassThru
+    $null = $p.Handle
+    if (-not $p.WaitForExit($TimeoutSeconds * 1000)) { $p.Kill(); Fail "MemWatch $($Arguments -join ' ') did not exit within $TimeoutSeconds s" }
     return $p.ExitCode
 }
 function Fail([string]$Message) {
@@ -58,6 +61,14 @@ if ($entry.DisplayVersion -ne $ExpectedVersion) { Fail "DisplayVersion is $($ent
 $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'MemWatch.lnk'
 if (-not (Test-Path $lnk)) { Fail 'Start menu shortcut missing' }
 
+Step 'Install again with launch, like install.ps1 (must return while MemWatch keeps running)'
+$code = Invoke-MemWatch $Exe @('--install', '--quiet') 60
+if ($code -ne 0) { Fail "--install with launch exited with $code" }
+Start-Sleep -Seconds 5
+$running = Get-Process MemWatch -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $installed } catch { $false } }
+if ($running) { Write-Host '    the installed copy is running in the background' }
+else { Write-Host '    warning: the installed copy is not running (no interactive desktop on this runner?)' -ForegroundColor Yellow }
+
 Step 'Uninstall (--uninstall --quiet)'
 $code = Invoke-MemWatch $installed @('--uninstall', '--quiet')
 if ($code -ne 0) { Fail "--uninstall exited with $code" }
@@ -65,6 +76,7 @@ Start-Sleep -Seconds 8
 if (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name MemWatch -ErrorAction SilentlyContinue) { Fail 'autostart still registered' }
 if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MemWatch') { Fail '"Installed apps" entry still present' }
 if (Test-Path $lnk) { Fail 'shortcut still present' }
+if (Get-Process MemWatch -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $installed } catch { $false } }) { Fail 'the running copy was not stopped' }
 if (Test-Path $env:MEMWATCH_INSTALL_DIR) { Fail 'install folder not removed' }
 if (-not (Test-Path (Join-Path $env:MEMWATCH_HOME 'data'))) { Fail 'quiet uninstall must keep the history' }
 

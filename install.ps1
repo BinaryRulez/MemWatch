@@ -35,7 +35,11 @@
     }
 
     Write-Host 'Installing...'
-    $p = Start-Process -FilePath $exe -ArgumentList '--install' -Wait -PassThru
+    # Not "Start-Process -Wait": it also waits for every process the installer starts, including MemWatch itself,
+    # which keeps running in the notification area, so the command would never return.
+    $p = Start-Process -FilePath $exe -ArgumentList '--install' -PassThru
+    $null = $p.Handle   # keeps the handle so ExitCode is available after the process ends
+    if (-not $p.WaitForExit(120000)) { throw 'The installer did not finish within 2 minutes.' }
     if ($p.ExitCode -ne 0) { throw "The installer failed (exit code $($p.ExitCode)). See $env:LOCALAPPDATA\MemWatch\data\memwatch.log" }
     Write-Host "MemWatch $($release.tag_name) is installed and running: look for the chip icon near the clock." -ForegroundColor Green
 }

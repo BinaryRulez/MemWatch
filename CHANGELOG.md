@@ -3,6 +3,12 @@
 All notable changes to MemWatch are listed here. To publish a release, add a section for the new version,
 set the same number in `version.txt` and push to `main`: CI builds, tests and publishes it.
 
+## [1.0.1] - 2026-12-06
+
+- Fixed: the one-line installer (`irm … | iex`) never returned after a successful install or update,
+  because it waited for MemWatch itself, which keeps running in the notification area.
+- CI now tests an install that starts MemWatch, exactly like the one-line installer does.
+
 ## [1.0.0] - 2026-12-06
 
 First release of the compiled version (it replaces the PowerShell prototype, whose history is kept and reused).

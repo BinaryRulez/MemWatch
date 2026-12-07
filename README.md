@@ -33,11 +33,16 @@ plain-language findings.
   Hover for used and unattributed memory.
 - **One reading per minute**, kept 90 days: programs, file cache, paged and non-paged pools, drivers, modified pages
   and **unattributed** memory.
+- **Kernel pool tags** every 15 minutes (like PoolMon, no admin rights needed), with the loaded driver that owns
+  each growing tag.
+- **Optional advanced measurements** (admin approval once): the page-by-page breakdown of RAM, like RAMMap —
+  page tables, driver-locked memory, memory handed to the hypervisor.
 - **Timeline of boots and sessions** from the Windows event log: cold boots vs fast startups, shutdowns, crashes,
-  sleep, sign-in / sign-out, lock.
+  sleep and Modern Standby, sign-in / sign-out, lock, plus display and network changes and large programs starting.
 - **Dashboard** (left-click the icon):
   - analyses with a hypothesis, the supporting numbers, a confidence level and recommendations
-    (kernel / driver leaks, pool growth, commit pressure, growing programs, handle leaks, dwm.exe, fast startup…);
+    (kernel / driver leaks, growing pool tags, page-table or driver-locked growth, steps at wake-up or display
+    changes, commit pressure, growing programs, handle leaks, dwm.exe, fast startup…), suspects ranked by evidence;
   - a zoomable, draggable stacked timeline with event markers;
   - per-process trends with regression slopes;
   - the event list and a help page.
@@ -71,11 +76,13 @@ and to *Settings › Apps › Installed apps*, then starts. Requirements: Window
 |---|---|
 | Left-click the icon | Opens the dashboard |
 | Right-click › *Export for Claude* | Creates `MemWatch-export-….zip` on the Desktop |
-| Right-click › *Check for updates* | Downloads, verifies and installs the latest version (data is kept) |
+| Right-click › *Check for updates* | Downloads, verifies and installs the latest version (data is kept). Shows *Install update x.y.z* when one is waiting |
+| Right-click › *Advanced measurements (admin)* | Turns the page-by-page breakdown on or off (Windows asks for approval once) |
 | Right-click › *Language / Langue* | Automatic, English or Français |
 | Right-click › *Quit* | Closes MemWatch **and** removes it from startup. Start it again from the Start menu to re-enable startup. |
 
-MemWatch also checks for updates on its own about once a day (can be turned off in the menu) and only notifies you.
+MemWatch also checks for updates on its own a minute after it starts and every 6 hours (can be turned off in the menu)
+and only notifies you.
 
 ## Update
 
@@ -88,7 +95,8 @@ From a script: `& "$env:LOCALAPPDATA\Programs\MemWatch\MemWatch.exe" --uninstall
 
 ## Privacy
 
-Everything stays on your PC (`%LOCALAPPDATA%\MemWatch`). The only network access is the update check, which reads
+Everything stays on your PC (`%LOCALAPPDATA%\MemWatch`). The optional advanced measurements run a copy of
+MemWatch with administrator rights, only to read memory statistics. The only network access is the update check, which reads
 the public GitHub Releases API of this repository. The export zip is created only when you ask for it; review it
 before sharing (it contains your computer name, user name and driver list).
 
@@ -97,9 +105,11 @@ before sharing (it contains your computer name, user name and driver list).
 Readings come from the raw WMI performance classes (`Win32_PerfRawData_PerfOS_Memory`,
 `Win32_PerfRawData_PerfProc_Process`), which work on every Windows language and without admin rights.
 
-**Unattributed** memory = used − process private working sets − pools − drivers − system code − file cache − modified
-pages. When it keeps growing during a *kernel session* (from one cold boot to the next) and does not drop on sign-out,
-the cause is in the kernel or a driver. The kernel boot time (`LastBootUpTime`) identifies the session: it does not change
+**Unattributed** memory = used − process private working sets − compressed memory − virtualization-based security −
+pools − drivers − system code − file cache − modified pages. Its trend is measured on a baseline (the minimum of each
+hour, first hour after boot left out). When that baseline keeps growing during a *kernel session* (from one cold boot
+to the next) and does not drop on sign-out, the cause is in the kernel or a driver; pool tags and, with advanced
+measurements, the page-by-page breakdown then say where. The kernel boot time (`LastBootUpTime`) identifies the session: it does not change
 with fast startup, which is exactly why a “shut down” does not clear such leaks.
 
 See [docs/DATA-FORMAT.md](docs/DATA-FORMAT.md) for every field.
@@ -116,7 +126,9 @@ node tests/check-dashboard.mjs
 out/MemWatch.exe --once      # one reading into %LOCALAPPDATA%\MemWatch, no install
 ```
 
-Command line: `--install [--quiet] [--no-launch]`, `--uninstall [--quiet]`, `--once`, `--selftest`.
+Command line: `--install [--quiet] [--no-launch]`, `--uninstall [--quiet]`, `--once`, `--selftest`, `--probe FILE`
+(which measurements work with the current rights), `--advanced-once FILE` (one page-by-page reading, admin),
+`--advanced-enable` / `--advanced-disable` (the scheduled task, admin), `--advanced` (the helper itself).
 `MEMWATCH_HOME` and `MEMWATCH_INSTALL_DIR` override the data and install folders (used by the tests).
 
 ### Project layout
@@ -127,12 +139,14 @@ src/MemWatch/
   AppInfo.cs              identity, version, paths
   Settings.cs             settings.json (language, update checks)
   Localization.cs         English / French strings of the native UI
-  Monitoring/             Collector (WMI), EventCollector (event log), Store (JSON lines), MonitorService (loop), SystemInfo
+  Monitoring/             Collector (WMI), EventCollector (event log), Store (JSON lines), MonitorService (loop), SystemInfo,
+                          PoolTags + TagResolver (pool tags and their drivers), PageUse + Advanced (page breakdown, elevated helper)
+  Native/                 NtQuerySystemInformation and privileges
   UI/                     TrayApp (icon and menu), ChipIcon, Dashboard (writes and opens the HTML)
   Setup/                  Installer (per-user install, autostart, uninstall), Updater (GitHub Releases), Instance
   Export/                 ClaudeExporter (zip for Claude)
   Resources/              dashboard.html (embedded, bilingual), MemWatch.ico
-tests/                    smoke.ps1 (end-to-end on Windows), check-dashboard.mjs
+tests/                    smoke.ps1 (end-to-end on Windows), check-dashboard.mjs, dashboard-scenario.mjs (analyses on synthetic leaks)
 .github/workflows/ci.yml  build + tests on every push / PR, automatic release
 install.ps1               the `irm | iex` installer
 ```

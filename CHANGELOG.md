@@ -3,6 +3,31 @@
 All notable changes to MemWatch are listed here. To publish a release, add a section for the new version,
 set the same number in `version.txt` and push to `main`: CI builds, tests and publishes it.
 
+## [1.1.0] - 2026-12-07
+
+Better diagnosis of kernel and driver leaks, and figures that agree with each other.
+
+- **Pool tags** (what PoolMon shows) every 15 minutes, without admin rights. MemWatch finds which loaded driver
+  contains each growing tag and names it in a new “Pool tags that grow” analysis.
+- **Advanced measurements** (optional, tray menu, admin approval once): a helper started by a scheduled task reads
+  the page-by-page breakdown of RAM every 15 minutes, like RAMMap (page tables, driver-locked memory, memory given to
+  the hypervisor…). It runs only while MemWatch runs; Quit and uninstall remove it.
+- Memory deposited into the hypervisor is recorded when Windows exposes it.
+- Compressed memory and virtualization-based security are shown apart from programs.
+- Unattributed memory trends use a **baseline** (hourly minimum) and leave out the first hour after boot, so opening
+  and closing programs no longer distort the leak rate. Start, end, growth and rate now come from the same trend.
+- **Steps**: unattributed memory is compared before and after wake-ups, Modern Standby, display and network changes,
+  sign-ins and large programs starting, to tell a continuous leak from one triggered by an event.
+- Severity and confidence are capped while a session has less than 24 hours of readings.
+- The 90% projection is based on the leak alone. R² is shown with two decimals.
+- Suspects are ranked: a growing pool tag first, then the age of their drivers.
+- New analysis: total handle count rising.
+- New events: Modern Standby (also imported from the past 90 days), suspend / resume, display and network changes,
+  large programs starting, MemWatch updates.
+- Report: last reading time, standby cache and free memory, pool tags and page breakdown tables.
+- Updates: checked 1 minute after start and every 6 hours; when one is available the tray menu offers
+  “Install update x.y.z” and the dashboard shows it.
+
 ## [1.0.1] - 2026-12-06
 
 - Fixed: the one-line installer (`irm … | iex`) never returned after a successful install or update,

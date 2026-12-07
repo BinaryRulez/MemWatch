@@ -64,6 +64,13 @@ namespace MemWatch
             ["legacy_title"] = "Older MemWatch found",
             ["legacy_text"] = "The old PowerShell version of MemWatch is still installed and would record data at the same time.\n\nRemove it now? Windows will ask for administrator approval once (it was installed as administrator). Your history is kept.",
             ["legacy_failed"] = "The old version could not be removed automatically. Run Desinstaller.cmd from its folder, or delete the \"MemWatch\" task in Task Scheduler.",
+            ["install_update"] = "Install update {0}",
+            ["tooltip_update"] = "Update {0} available",
+            ["advanced"] = "Advanced measurements (admin)…",
+            ["advanced_title"] = "Advanced measurements",
+            ["advanced_text"] = "MemWatch can measure where kernel memory goes page by page (page tables, driver-locked memory, hypervisor…), like RAMMap. Windows only allows this with administrator rights.\n\nMemWatch will create a scheduled task that runs a helper with administrator rights while MemWatch runs (one reading every 15 minutes). Windows asks for approval once.\n\nUse this menu again to turn it off.",
+            ["advanced_on"] = "Advanced measurements are on. The first reading arrives within 15 minutes.",
+            ["advanced_off"] = "Advanced measurements are off.",
         };
 
         private static readonly Dictionary<string, string> Fr = new Dictionary<string, string>
@@ -103,6 +110,13 @@ namespace MemWatch
             ["legacy_title"] = "Ancienne version de MemWatch détectée",
             ["legacy_text"] = "L'ancienne version PowerShell de MemWatch est toujours installée et enregistrerait les données en même temps.\n\nLa supprimer maintenant ? Windows demandera une fois l'autorisation administrateur (elle avait été installée en administrateur). Ton historique est conservé.",
             ["legacy_failed"] = "L'ancienne version n'a pas pu être supprimée automatiquement. Lance Desinstaller.cmd depuis son dossier, ou supprime la tâche « MemWatch » dans le Planificateur de tâches.",
+            ["install_update"] = "Installer la mise à jour {0}",
+            ["tooltip_update"] = "Mise à jour {0} disponible",
+            ["advanced"] = "Mesures avancées (admin)…",
+            ["advanced_title"] = "Mesures avancées",
+            ["advanced_text"] = "MemWatch peut mesurer, page par page, où va la mémoire du noyau (tables de pages, mémoire verrouillée par les pilotes, hyperviseur…), comme RAMMap. Windows ne l'autorise qu'avec les droits administrateur.\n\nMemWatch va créer une tâche planifiée qui lance un module avec les droits administrateur tant que MemWatch tourne (un relevé toutes les 15 minutes). Windows demande l'autorisation une seule fois.\n\nPour arrêter, utilise de nouveau ce menu.",
+            ["advanced_on"] = "Les mesures avancées sont activées. Le premier relevé arrive dans les 15 minutes.",
+            ["advanced_off"] = "Les mesures avancées sont désactivées.",
         };
 
         /// <summary>Used by tests: both tables must have the same keys.</summary>

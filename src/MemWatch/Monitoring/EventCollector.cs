@@ -15,10 +15,52 @@ namespace MemWatch.Monitoring
     /// </summary>
     internal static class EventCollector
     {
-        private static readonly int[] Ids = { 1, 13, 27, 41, 42, 1074, 7001, 7002 };
+        private static readonly int[] Ids = { 1, 13, 27, 41, 42, 506, 507, 1074, 7001, 7002 };
         private static readonly Regex RestartWord = new Regex("red[ée]marr|restart|reboot", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+        /// <summary>Event ids added after 1.0 (Modern Standby), imported once over the whole retention period.</summary>
+        private static readonly int[] IdsAddedInSchema1 = { 506, 507 };
+        private const int Schema = 1;
+
         public static void Update(Store store)
+        {
+            if (store.State.EventSchema < Schema && store.State.MaxRecordId > 0) Backfill(store);
+            Import(store);
+        }
+
+        private static void Backfill(Store store)
+        {
+            try
+            {
+                var since = DateTime.Now.AddDays(-Store.RetentionDays);
+                foreach (var r in Read(IdsAddedInSchema1, since))
+                    using (r)
+                    {
+                        var (kind, detail) = Classify(r);
+                        // Newer records are imported by Import() as usual.
+                        if (kind != null && r.TimeCreated.HasValue && (r.RecordId ?? 0) <= store.State.MaxRecordId)
+                            store.AddEvent(r.TimeCreated.Value, kind, detail, "os", r.RecordId ?? 0);
+                    }
+                store.State.EventSchema = Schema;
+                store.SaveState();
+            }
+            catch (Exception ex) { Log.Error("Event backfill", ex); }
+        }
+
+        private static List<EventRecord> Read(int[] ids, DateTime since)
+        {
+            var xpath = "*[System[(" + string.Join(" or ", ids.Select(i => "EventID=" + i)) + ") and TimeCreated[@SystemTime>='" +
+                        since.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture) + "']]]";
+            var records = new List<EventRecord>();
+            using (var reader = new EventLogReader(new EventLogQuery("System", PathType.LogName, xpath)))
+            {
+                EventRecord r;
+                while ((r = reader.ReadEvent()) != null) records.Add(r);
+            }
+            return records;
+        }
+
+        private static void Import(Store store)
         {
             var since = DateTime.Now.AddDays(-Store.RetentionDays);
             if (Json.TryParseTs(store.State.LastEventTime, out var last)) since = last.AddMinutes(-5);
@@ -47,6 +89,7 @@ namespace MemWatch.Monitoring
                     if (rid > store.State.MaxRecordId) store.State.MaxRecordId = rid;
                 }
                 store.State.LastEventTime = Json.Ts(DateTime.Now);
+                if (store.State.EventSchema < Schema) store.State.EventSchema = Schema; // first import already covers every id
                 store.SaveState();
             }
             catch (Exception ex)
@@ -81,6 +124,10 @@ namespace MemWatch.Monitoring
                 case "Microsoft-Windows-Kernel-Power|42":
                     var state = ToInt(Prop(0));
                     return (state >= 4 ? "hibernate" : "sleep", "S" + state);
+                case "Microsoft-Windows-Kernel-Power|506":
+                    return ("standby_in", "");   // entering Modern Standby (laptops that never use S3 sleep)
+                case "Microsoft-Windows-Kernel-Power|507":
+                    return ("standby_out", "");  // leaving Modern Standby
                 case "Microsoft-Windows-Power-Troubleshooter|1":
                     return ("wake", "");
                 case "User32|1074":

@@ -54,6 +54,13 @@ namespace MemWatch.Monitoring
                 }
             });
 
+            // Third-party drivers in short form ([provider, device, version, date]): the dashboard ranks suspects by driver age.
+            Try(() => o["drivers"] = Collector.Query("SELECT DeviceName, DriverProviderName, DriverVersion, DriverDate FROM Win32_PnPSignedDriver")
+                .Where(x => !string.IsNullOrEmpty(Str(x["DriverProviderName"])) && !Str(x["DriverProviderName"]).StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase))
+                .Select(x => new[] { Str(x["DriverProviderName"]), Str(x["DeviceName"]), Str(x["DriverVersion"]), DmtfDate(x["DriverDate"]) })
+                .GroupBy(a => a[0] + "|" + a[1]).Select(g => g.First())
+                .OrderBy(a => a[0]).ThenBy(a => a[1]).ToList());
+
             if (!full) return o;
 
             Try(() => o["memoryModules"] = Collector.Query("SELECT Capacity, Speed, Manufacturer, PartNumber FROM Win32_PhysicalMemory").Select(x => new Dictionary<string, object>

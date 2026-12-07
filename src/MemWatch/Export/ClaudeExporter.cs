@@ -34,7 +34,7 @@ namespace MemWatch.Export
                 foreach (var f in Directory.GetFiles(AppInfo.MinuteDir, "*.jsonl"))
                     if (string.CompareOrdinal(Path.GetFileNameWithoutExtension(f), cutDay) >= 0)
                         File.Copy(f, Path.Combine(minDir, Path.GetFileName(f)));
-                foreach (var f in new[] { store.AggFile, store.EventsFile, AppInfo.LogFile })
+                foreach (var f in new[] { store.AggFile, store.EventsFile, AppInfo.LogFile, store.PoolTagsFile, Advanced.PagesFile, Advanced.StatusFile, TagResolver.MapFile })
                     if (File.Exists(f)) File.Copy(f, Path.Combine(dataDir, Path.GetFileName(f)));
 
                 Dashboard.WriteFiles(store, Path.Combine(tmp, "dashboard"));
@@ -107,16 +107,19 @@ namespace MemWatch.Export
             sb.AppendLine("| `data/minute/*.jsonl` | " + (fr ? "un relevé par minute, " + Store.ExportDays + " derniers jours" : "one reading per minute, last " + Store.ExportDays + " days") + " |");
             sb.AppendLine("| `data/agg15.jsonl` | " + (fr ? "moyennes par 15 min, jusqu'à " + Store.RetentionDays + " jours" : "15-minute averages, up to " + Store.RetentionDays + " days") + " |");
             sb.AppendLine("| `data/events.jsonl` | " + (fr ? "démarrages, arrêts, sessions, veilles" : "boots, shutdowns, sessions, sleep") + " |");
+            sb.AppendLine("| `data/pooltags.jsonl` | " + (fr ? "tags du pool noyau (type PoolMon), toutes les 15 min" : "kernel pool tags (PoolMon-style), every 15 min") + " |");
+            sb.AppendLine("| `data/tagmap.json` | " + (fr ? "pilotes qui contiennent chaque tag suivi" : "drivers that contain each tracked tag") + " |");
+            sb.AppendLine("| `data/pages.jsonl` | " + (fr ? "répartition page par page de la RAM (mesures avancées, si activées)" : "page-by-page RAM breakdown (advanced measurements, if enabled)") + " |");
             sb.AppendLine("| `data/memwatch.log` | " + (fr ? "erreurs de MemWatch" : "MemWatch errors") + " |");
             sb.AppendLine("| `dashboard/dashboard.html` | " + (fr ? "le tableau de bord avec un instantané des données" : "the dashboard with a snapshot of the data") + " |").AppendLine();
 
             sb.AppendLine(fr ? "## Limites connues" : "## Known limitations").AppendLine();
             sb.AppendLine(fr
-                ? "- Tables de pages, mémoire « Unused/Active » (hyperviseur) et mémoire verrouillée par les pilotes ne sont pas séparées : tout est dans `na` (non attribuée). Piste : `NtQuerySystemInformation` (SystemMemoryListInformation / SuperfetchInformation)."
-                : "- Page tables, \"Unused/Active\" memory (hypervisor) and driver-locked memory are not measured separately: they are all in `na` (unattributed). Idea: `NtQuerySystemInformation` (SystemMemoryListInformation / SuperfetchInformation).");
+                ? "- Sans les mesures avancées (menu, droits admin), tables de pages, mémoire verrouillée par les pilotes et mémoire cédée à l'hyperviseur restent regroupées dans `na` (non attribuée). Avec, `pages.jsonl` les sépare toutes les 15 min."
+                : "- Without advanced measurements (menu, admin rights), page tables, driver-locked memory and memory given to the hypervisor stay together in `na` (unattributed). With them, `pages.jsonl` separates them every 15 minutes.");
             sb.AppendLine(fr
-                ? "- Pas de suivi des tags du pool noyau (type PoolMon). Piste : `NtQuerySystemInformation(SystemPoolTagInformation)`."
-                : "- No kernel pool tag tracking (PoolMon-style). Idea: `NtQuerySystemInformation(SystemPoolTagInformation)`.");
+                ? "- Le lien tag → pilote cherche la chaîne du tag dans les pilotes chargés (comme `findstr`) : plusieurs fichiers peuvent correspondre."
+                : "- The tag → driver link searches the tag string in the loaded drivers (like `findstr`): several files can match.");
             sb.AppendLine(fr
                 ? "- Seuls les ~30 plus gros noms de processus sont gardés par relevé ; aucun relevé quand la session est fermée."
                 : "- Only the ~30 biggest process names are kept per reading; no readings while signed out.");

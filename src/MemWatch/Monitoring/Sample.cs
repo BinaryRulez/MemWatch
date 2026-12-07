@@ -10,7 +10,7 @@ namespace MemWatch.Monitoring
     {
         /// <summary>Numeric keys, in the order they are written to the data files.</summary>
         public static readonly string[] Keys =
-            { "tot", "used", "avail", "com", "lim", "pp", "ppv", "np", "drv", "code", "fc", "mod", "sb", "free", "priv", "pcom", "na", "h", "n" };
+            { "tot", "used", "avail", "com", "lim", "pp", "ppv", "np", "drv", "code", "fc", "mod", "sb", "free", "priv", "pcom", "na", "h", "n", "mc", "vbs", "hv" };
 
         public DateTime Time;
         public DateTime BootTime;
@@ -22,6 +22,8 @@ namespace MemWatch.Monitoring
         public string TopPidsJson = "[]";
         /// <summary>JSON array of every process name seen (used to spot known driver suites).</summary>
         public string NamesJson = "[]";
+        /// <summary>Private RAM per process name (not saved; used to spot programs that just started).</summary>
+        public readonly Dictionary<string, double> PrivByName = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
 
         public double this[string key] => V.TryGetValue(key, out var v) ? v : 0;
 

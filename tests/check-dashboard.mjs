@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const html = readFileSync(new URL('../src/MemWatch/Resources/dashboard.html', import.meta.url), 'utf8');
-const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
-if (scripts.length !== 1) throw new Error(`expected 1 inline script, found ${scripts.length}`);
-new vm.Script(scripts[0], { filename: 'dashboard.js' }); // throws on syntax errors
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).sort((a, b) => b.length - a.length);
+if (scripts.length < 1) throw new Error('no inline script found');
+scripts.forEach((s, i) => new vm.Script(s, { filename: `dashboard-${i}.js` })); // throws on syntax errors
 
 const keys = [...html.matchAll(/data-i18n(?:-html|-title)?="([^"]+)"/g)].map(m => m[1]);
 const ui = scripts[0].slice(scripts[0].indexOf('const UI = {'), scripts[0].indexOf('};', scripts[0].indexOf('const UI = {')) + 2);

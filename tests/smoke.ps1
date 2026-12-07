@@ -137,3 +137,4 @@ if (-not (Test-Path (Join-Path $env:MEMWATCH_HOME 'data'))) { Fail 'quiet uninst
 
 Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host 'All smoke tests passed.' -ForegroundColor Green
+exit 0  # the last native command (schtasks /Query on a removed task) leaves LASTEXITCODE at 1

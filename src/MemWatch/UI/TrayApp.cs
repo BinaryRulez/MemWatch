@@ -26,7 +26,8 @@ namespace MemWatch.UI
         private readonly EventWaitHandle _showEvent;
         private RegisteredWaitHandle _exitWait, _showWait;
 
-        private ToolStripMenuItem _status, _open, _export, _folder, _update, _autoUpdate, _language, _langAuto, _langEn, _langFr, _about, _quit;
+        private ToolStripMenuItem _status, _open, _export, _folder, _update, _autoUpdate, _advanced, _language, _langAuto, _langEn, _langFr, _about, _quit;
+        private DateTime _lastDisplayEvent = DateTime.MinValue, _lastNetEvent = DateTime.MinValue;
         private int _iconBucket = -1;
         private Sample _last;
         private Updater.ReleaseInfo _pendingRelease;
@@ -42,7 +43,7 @@ namespace MemWatch.UI
             BuildMenu();
             _icon.ContextMenuStrip = _menu;
             _icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) OpenDashboard(); };
-            _icon.BalloonTipClicked += (s, e) => { if (_pendingRelease != null) InstallUpdate(_pendingRelease); };
+            _icon.BalloonTipClicked += (s, e) => { if (_pendingRelease != null && _icon.BalloonTipTitle == L.T("update_available_title")) InstallUpdate(_pendingRelease); };
             _icon.Visible = true;
 
             // Signals from the installer (exit before an update) and from a second launch (show the dashboard).
@@ -53,7 +54,13 @@ namespace MemWatch.UI
 
             SystemEvents.SessionSwitch += OnSessionSwitch;
             SystemEvents.SessionEnding += OnSessionEnding;
+            SystemEvents.PowerModeChanged += OnPowerModeChanged;
+            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+            System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
 
+            var previous = Settings.Current.LastRunVersion;
+            if (!string.IsNullOrEmpty(previous) && previous != AppInfo.VersionText) _store.AddAppEvent("app_update", previous + " → " + AppInfo.VersionText);
+            if (previous != AppInfo.VersionText) { Settings.Current.LastRunVersion = AppInfo.VersionText; Settings.Current.Save(); }
             _store.AddAppEvent("app_start", AppInfo.VersionText);
             _monitor = new MonitorService(_store);
             _monitor.SampleTaken += s => _ui.Post(_ => OnSample(s), null);
@@ -63,8 +70,11 @@ namespace MemWatch.UI
             if (firstRun) _icon.ShowBalloonTip(8000, L.T("installed_title"), L.T("installed_text"), ToolTipIcon.Info);
             else if (updated) _icon.ShowBalloonTip(6000, L.T("updated_title"), L.T("updated_text", AppInfo.VersionText), ToolTipIcon.Info);
 
-            // Automatic update check: 2 minutes after start, then every 6 hours (at most once a day).
-            _updateTimer.Interval = 2 * 60 * 1000;
+            // The advanced-measurements helper (if enabled) follows the tray app.
+            ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(15000); Advanced.StartTask(); });
+
+            // Automatic update check: 1 minute after start, then every 6 hours.
+            _updateTimer.Interval = 60 * 1000;
             _updateTimer.Tick += (s, e) => { _updateTimer.Interval = 6 * 3600 * 1000; AutoCheckForUpdate(); };
             _updateTimer.Start();
         }
@@ -77,13 +87,14 @@ namespace MemWatch.UI
             _open.Font = new Font(_menu.Font, FontStyle.Bold);
             _export = new ToolStripMenuItem(null, null, (s, e) => ExportForClaude());
             _folder = new ToolStripMenuItem(null, null, (s, e) => Process.Start("explorer.exe", "\"" + AppInfo.DataDir + "\""));
-            _update = new ToolStripMenuItem(null, null, (s, e) => CheckForUpdate(true));
+            _update = new ToolStripMenuItem(null, null, (s, e) => OnUpdateMenu());
             _autoUpdate = new ToolStripMenuItem(null, null, (s, e) =>
             {
                 Settings.Current.AutoUpdateCheck = !Settings.Current.AutoUpdateCheck;
                 Settings.Current.Save();
                 ApplyTexts();
             });
+            _advanced = new ToolStripMenuItem(null, null, (s, e) => ToggleAdvanced());
             _langAuto = new ToolStripMenuItem(null, null, (s, e) => SetLanguage("auto"));
             _langEn = new ToolStripMenuItem(null, null, (s, e) => SetLanguage("en"));
             _langFr = new ToolStripMenuItem(null, null, (s, e) => SetLanguage("fr"));
@@ -95,7 +106,7 @@ namespace MemWatch.UI
             _menu.Items.AddRange(new ToolStripItem[]
             {
                 _status, new ToolStripSeparator(),
-                _open, _export, _folder, new ToolStripSeparator(),
+                _open, _export, _folder, _advanced, new ToolStripSeparator(),
                 _update, _autoUpdate, _language, _about, new ToolStripSeparator(),
                 _quit,
             });
@@ -108,7 +119,10 @@ namespace MemWatch.UI
             _open.Text = L.T("open_dashboard");
             _export.Text = L.T("export");
             _folder.Text = L.T("open_data");
-            _update.Text = L.T("check_updates");
+            _update.Text = _pendingRelease != null ? L.T("install_update", _pendingRelease.Version.ToString(3)) : L.T("check_updates");
+            _update.Font = _pendingRelease != null ? _open.Font : _menu.Font;
+            _advanced.Text = L.T("advanced");
+            _advanced.Checked = _store.AdvancedEnabled;
             _autoUpdate.Text = L.T("auto_check");
             _autoUpdate.Checked = Settings.Current.AutoUpdateCheck;
             _language.Text = L.T("language");
@@ -141,12 +155,14 @@ namespace MemWatch.UI
             SetIcon(pct);
             UpdateTooltip(s);
             _status.Text = L.T("status", L.Gb(s["used"]), L.Gb(s["tot"]), L.Gb(s["na"]));
+            _advanced.Checked = _store.AdvancedEnabled;
         }
 
         private void UpdateTooltip(Sample s)
         {
             var pct = 100.0 * s["used"] / Math.Max(1, s["tot"]);
             var text = L.T("tooltip", L.Gb(s["used"]), L.Gb(s["tot"]), Math.Round(pct).ToString(CultureInfo.InvariantCulture), L.Gb(s["na"]));
+            if (_pendingRelease != null) text += "\n" + L.T("tooltip_update", _pendingRelease.Version.ToString(3));
             _icon.Text = text.Length > 63 ? text.Substring(0, 63) : text;
         }
 
@@ -196,7 +212,7 @@ namespace MemWatch.UI
         private void AutoCheckForUpdate()
         {
             if (!Settings.Current.AutoUpdateCheck) return;
-            if (Json.TryParseTs(Settings.Current.LastUpdateCheck, out var last) && (DateTime.Now - last).TotalHours < 20) return;
+            if (Json.TryParseTs(Settings.Current.LastUpdateCheck, out var last) && (DateTime.Now - last).TotalHours < 1) return;
             CheckForUpdate(false);
         }
 
@@ -210,10 +226,11 @@ namespace MemWatch.UI
                 Settings.Current.Save();
                 if (!Updater.IsNewer(r))
                 {
+                    SetPendingRelease(null);
                     if (manual) MessageBox.Show(L.T("update_none", AppInfo.VersionText), AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
-                _pendingRelease = r;
+                SetPendingRelease(r);
                 var v = r.Version.ToString(3);
                 if (manual)
                 {
@@ -234,6 +251,41 @@ namespace MemWatch.UI
                 if (manual) MessageBox.Show(L.T("update_check_failed", ex.Message), AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             finally { _update.Enabled = true; }
+        }
+
+        private void SetPendingRelease(Updater.ReleaseInfo r)
+        {
+            _pendingRelease = r;
+            _store.PendingUpdate = r == null ? "" : r.Version.ToString(3);
+            ApplyTexts();
+        }
+
+        private void OnUpdateMenu()
+        {
+            if (_pendingRelease != null) InstallUpdate(_pendingRelease);
+            else CheckForUpdate(true);
+        }
+
+        // ------------------------------------------------------------------ advanced measurements (elevated helper)
+        private void ToggleAdvanced()
+        {
+            var enable = !_store.AdvancedEnabled;
+            if (enable && MessageBox.Show(L.T("advanced_text"), L.T("advanced_title"), MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
+            _advanced.Enabled = false;
+            Task.Run(() => Advanced.RequestChange(enable)).ContinueWith(t =>
+            {
+                _ui.Post(_ =>
+                {
+                    _advanced.Enabled = true;
+                    _store.AdvancedEnabled = Advanced.TaskExists();
+                    ApplyTexts();
+                    if (t.Result)
+                    {
+                        _icon.ShowBalloonTip(6000, AppInfo.Name, L.T(enable ? "advanced_on" : "advanced_off"), ToolTipIcon.Info);
+                        try { _store.WriteDataJs(Dashboard.DataJsPath); } catch (Exception ex) { Log.Error("data.js", ex); }
+                    }
+                }, null);
+            });
         }
 
         private async void InstallUpdate(Updater.ReleaseInfo r)
@@ -260,6 +312,28 @@ namespace MemWatch.UI
             else if (e.Reason == SessionSwitchReason.SessionUnlock) _store.AddAppEvent("unlock");
         }
 
+        private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+        {
+            if (e.Mode == PowerModes.Suspend) _store.AddAppEvent("suspend");
+            else if (e.Mode == PowerModes.Resume) _store.AddAppEvent("resume");
+        }
+
+        private void OnDisplaySettingsChanged(object sender, EventArgs e)
+        {
+            // Screens plugged / unplugged, resolution or GPU switch. Windows sends bursts: one event per 20 seconds at most.
+            if ((DateTime.Now - _lastDisplayEvent).TotalSeconds < 20) return;
+            _lastDisplayEvent = DateTime.Now;
+            var screens = Screen.AllScreens;
+            _store.AddAppEvent("display", screens.Length + " × " + string.Join(", ", Array.ConvertAll(screens, x => x.Bounds.Width + "x" + x.Bounds.Height)));
+        }
+
+        private void OnNetworkAddressChanged(object sender, EventArgs e)
+        {
+            if ((DateTime.Now - _lastNetEvent).TotalMinutes < 5) return;
+            _lastNetEvent = DateTime.Now;
+            _store.AddAppEvent("net");
+        }
+
         private void OnSessionEnding(object sender, SessionEndingEventArgs e)
         {
             _store.FlushBucket();
@@ -280,6 +354,9 @@ namespace MemWatch.UI
                 if (disableAutostart) Installer.SetAutostart(false);
                 SystemEvents.SessionSwitch -= OnSessionSwitch;
                 SystemEvents.SessionEnding -= OnSessionEnding;
+                SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+                SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+                System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
                 _exitWait?.Unregister(null);
                 _showWait?.Unregister(null);
                 _icon.Visible = false;

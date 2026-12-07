@@ -44,6 +44,9 @@ jobs:
       - name: Check dashboard
         run: node tests/check-dashboard.mjs
 
+      - name: Dashboard analyses on synthetic leak scenarios (headless Chrome)
+        run: node tests/dashboard-scenario.mjs
+
       - name: Build
         run: dotnet build src/MemWatch/MemWatch.csproj -c Release -o out --nologo
 

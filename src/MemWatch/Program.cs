@@ -4,6 +4,7 @@ using System.Net;
 using System.Threading;
 using System.Windows.Forms;
 using MemWatch.Monitoring;
+using MemWatch.Native;
 using MemWatch.Setup;
 using MemWatch.UI;
 using MemWatch.Util;
@@ -18,6 +19,10 @@ namespace MemWatch
     ///   --uninstall     remove MemWatch (--quiet: no dialogs, history kept)
     ///   --once          take one reading, write the dashboard files and exit (diagnostics / CI)
     ///   --selftest      internal consistency checks, exit code 0 when everything is fine (CI)
+    ///   --advanced      the elevated helper of "advanced measurements" (started by its scheduled task)
+    ///   --advanced-enable [SID] / --advanced-disable   create / delete that task (run elevated)
+    ///   --advanced-once FILE   one page-use reading appended to FILE (diagnostics / CI, needs admin rights)
+    ///   --probe FILE    writes which measurements work with the current rights to FILE (diagnostics / CI)
     /// </summary>
     internal static class Program
     {
@@ -37,6 +42,11 @@ namespace MemWatch
             try
             {
                 if (Has("--selftest")) return SelfTest();
+                if (Has("--advanced")) return Advanced.RunHelper();
+                if (Has("--advanced-enable")) return Advanced.Enable(ArgAfter(args, "--advanced-enable"));
+                if (Has("--advanced-disable")) return Advanced.Disable();
+                if (Has("--advanced-once")) return Advanced.CollectOnce(ArgAfter(args, "--advanced-once") ?? Advanced.PagesFile, false) ? 0 : 5;
+                if (Has("--probe")) return Probe(ArgAfter(args, "--probe"));
                 if (Has("--once")) return Once();
                 if (Has("--uninstall")) return Installer.Uninstall(quiet);
                 if (Has("--install") || !AppInfo.IsRunningInstalled) return Installer.Install(quiet, !Has("--no-launch"));
@@ -48,6 +58,49 @@ namespace MemWatch
                 if (!quiet) MessageBox.Show(ex.ToString(), AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
+        }
+
+        private static string ArgAfter(string[] args, string flag)
+        {
+            var i = Array.FindIndex(args, x => string.Equals(x.Trim(), flag, StringComparison.OrdinalIgnoreCase));
+            return i >= 0 && i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[i + 1] : null;
+        }
+
+        /// <summary>Tests every native measurement with the current rights and writes the outcome as JSON.</summary>
+        private static int Probe(string file)
+        {
+            var o = new System.Collections.Generic.Dictionary<string, object> { ["elevated"] = NtSystem.IsElevated(), ["ptr"] = IntPtr.Size };
+            try
+            {
+                var tags = PoolTags.Query();
+                long np = 0, pp = 0;
+                foreach (var t in tags) { np += t.NonPagedBytes; pp += t.PagedBytes; }
+                o["poolTags"] = "ok";
+                o["poolTagCount"] = tags.Count;
+                o["poolTagNonPagedMB"] = Math.Round(np / 1048576.0);
+                o["poolTagPagedMB"] = Math.Round(pp / 1048576.0);
+            }
+            catch (Exception ex) { o["poolTags"] = ex.Message; }
+            try
+            {
+                var s = Collector.Take();
+                o["hypervisorMB"] = s["hv"];
+                o["countersNonPagedMB"] = Math.Round(s["np"]);
+                o["countersPagedMB"] = Math.Round(s["ppv"]);
+                o["compressedMB"] = Math.Round(s["mc"]);
+            }
+            catch (Exception ex) { o["counters"] = ex.Message; }
+            try
+            {
+                var r = PageUse.Query();
+                o["pageUse"] = "ok";
+                o["pageUseLine"] = PageUse.ToLine(DateTime.Now, DateTime.Now, r);
+            }
+            catch (Exception ex) { o["pageUse"] = ex.Message; }
+            var json = Json.Serialize(o);
+            if (string.IsNullOrEmpty(file)) Console.WriteLine(json);
+            else System.IO.File.WriteAllText(file, json);
+            return 0;
         }
 
         private static int RunTray(bool firstRun, bool updated, bool autostart)
@@ -79,7 +132,7 @@ namespace MemWatch
             AppInfo.EnsureDirectories();
             var store = new Store();
             store.Load();
-            var monitor = new MonitorService(store);
+            var monitor = new MonitorService(store) { Interactive = false };
             monitor.RefreshSystemInfo();
             var s = monitor.Tick();
             store.FlushBucket();

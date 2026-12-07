@@ -16,6 +16,12 @@ namespace MemWatch.Monitoring
         public const int TopPids = 10;
 
         private static readonly Regex InstanceSuffix = new Regex(@"#\d+$", RegexOptions.Compiled);
+        /// <summary>The compressed memory store: holds compressed pages of other programs, it is not a program.</summary>
+        private static readonly Regex CompressionName = new Regex(@"^(Memory Compression|MemCompression)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        /// <summary>Virtualization-based security (secure kernel, Credential Guard).</summary>
+        private static readonly Regex SecureName = new Regex(@"^(Secure System|LsaIso)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static DateTime _hvRetry = DateTime.MinValue;
 
         private sealed class ProcAgg
         {
@@ -41,7 +47,7 @@ namespace MemWatch.Monitoring
 
             var byName = new Dictionary<string, ProcAgg>(StringComparer.OrdinalIgnoreCase);
             var pids = new List<(string Name, long Pid, double Priv, double Com, long Handles)>();
-            double sumPriv = 0, sumCom = 0;
+            double sumPriv = 0, sumCom = 0, compressed = 0, secure = 0;
             long sumHandles = 0;
             int count = 0;
             foreach (var p in Query("SELECT Name, IDProcess, WorkingSetPrivate, PrivateBytes, HandleCount FROM Win32_PerfRawData_PerfProc_Process"))
@@ -52,7 +58,10 @@ namespace MemWatch.Monitoring
                 var priv = D(p, "WorkingSetPrivate") / MB;
                 var com = D(p, "PrivateBytes") / MB;
                 var handles = (long)D(p, "HandleCount");
-                sumPriv += priv; sumCom += com; sumHandles += handles; count++;
+                if (CompressionName.IsMatch(name)) compressed += priv;
+                else if (SecureName.IsMatch(name)) secure += priv;
+                else sumPriv += priv;
+                sumCom += com; sumHandles += handles; count++;
                 if (!byName.TryGetValue(name, out var a)) byName[name] = a = new ProcAgg();
                 a.Priv += priv; a.Com += com; a.Count++; a.Handles += handles;
                 pids.Add((name, (long)D(p, "IDProcess"), priv, com, handles));
@@ -68,6 +77,7 @@ namespace MemWatch.Monitoring
             })) + "]";
             s.TopPidsJson = "[" + string.Join(",", pids.OrderByDescending(x => x.Com).Take(TopPids).Select(x =>
                 "[" + Json.Str(x.Name) + "," + x.Pid + "," + Json.Num(x.Priv) + "," + Json.Num(x.Com) + "," + x.Handles + "]")) + "]";
+            foreach (var kv in byName) s.PrivByName[kv.Key] = kv.Value.Priv;
             s.NamesJson = "[" + string.Join(",", byName.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).Select(Json.Str)) + "]";
 
             double tot = totalKb / 1024.0;
@@ -88,14 +98,42 @@ namespace MemWatch.Monitoring
             v["sb"] = (D(mem, "StandbyCacheCoreBytes") + D(mem, "StandbyCacheNormalPriorityBytes") + D(mem, "StandbyCacheReserveBytes")) / MB;
             v["free"] = D(mem, "FreeAndZeroPageListBytes") / MB;
             v["priv"] = sumPriv;
+            v["mc"] = compressed;
+            v["vbs"] = secure;
+            v["hv"] = HypervisorMB();
             v["pcom"] = sumCom;
             v["h"] = sumHandles;
             v["n"] = count;
             // "Unattributed": used memory minus everything we can attribute. Holds page tables, shared/mapped memory,
             // driver-locked memory, memory given to the hypervisor, kernel stacks...
-            var na = v["used"] - sumPriv - v["pp"] - v["np"] - v["drv"] - v["code"] - v["fc"] - v["mod"];
+            var na = v["used"] - sumPriv - compressed - secure - v["pp"] - v["np"] - v["drv"] - v["code"] - v["fc"] - v["mod"];
             v["na"] = Math.Max(0, na);
             return s;
+        }
+
+        /// <summary>
+        /// Memory deposited by the root partition into the hypervisor (Hyper-V, virtualization-based security), in MB.
+        /// -1 when Windows does not expose the counter (no hypervisor, or not readable without admin rights).
+        /// </summary>
+        private static double HypervisorMB()
+        {
+            if (DateTime.Now < _hvRetry) return -1;
+            try
+            {
+                double pages = 0;
+                var found = false;
+                foreach (var o in Query("SELECT Name, DepositedPages FROM Win32_PerfRawData_HvStats_HyperVHypervisorRootPartition"))
+                {
+                    if (string.Equals(o["Name"] as string, "_Total", StringComparison.OrdinalIgnoreCase)) continue;
+                    pages += D(o, "DepositedPages");
+                    found = true;
+                }
+                if (found) return pages * 4096 / MB;
+            }
+            catch (ManagementException) { }
+            catch (Exception ex) { Log.Error("Hypervisor counter", ex); }
+            _hvRetry = DateTime.Now.AddHours(1);
+            return -1;
         }
 
         /// <summary>Full process list for the export (one row per process).</summary>

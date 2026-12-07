@@ -9,6 +9,10 @@ Memory values are in **MB**. Times are local, formatted `yyyy-MM-ddTHH:mm:ss`, a
 | `minute/yyyy-MM-dd.jsonl` | one reading per minute | 90 days |
 | `agg15.jsonl` | 15-minute averages (long-term history) | 90 days |
 | `events.jsonl` | boots, shutdowns, sessions, sleep, lock… | 90 days |
+| `pooltags.jsonl` | kernel pool usage per tag, every 15 minutes | 30 days |
+| `pages.jsonl` | page-by-page RAM breakdown (advanced measurements only), every 15 minutes | 90 days |
+| `tagmap.json` | loaded driver files that contain each tracked pool tag | rebuilt weekly |
+| `advanced-status.json` | last run of the advanced-measurements helper | — |
 | `state.json` | last imported event-log record | — |
 | `memwatch.log` | errors | ~2 MB |
 
@@ -26,8 +30,11 @@ Memory values are in **MB**. Times are local, formatted `yyyy-MM-ddTHH:mm:ss`, a
 | `drv` / `code` | resident driver / system code | Memory\System Driver / Code Resident Bytes |
 | `fc` | resident system file cache | Memory\System Cache Resident Bytes |
 | `mod` / `sb` / `free` | modified / standby / free + zero page lists | Memory\* |
-| `priv` / `pcom` | sum of private working sets / private bytes (commit) of all processes | Process\Working Set - Private, Private Bytes |
-| `na` | **unattributed** = `used − priv − pp − np − drv − code − fc − mod` (≥ 0): page tables, shared and mapped memory, driver-locked memory, memory given to the hypervisor, kernel stacks | computed |
+| `priv` / `pcom` | sum of private working sets / private bytes (commit) of all processes. Since 1.1, `priv` leaves out `mc` and `vbs` | Process\Working Set - Private, Private Bytes |
+| `mc` | private working set of the compressed memory store (“Memory Compression”) — 1.1+ | Process |
+| `vbs` | private working set of virtualization-based security (“Secure System”, LsaIso) — 1.1+ | Process |
+| `hv` | memory deposited into the hypervisor by the root partition, `-1` when not readable — 1.1+ | Hyper-V Hypervisor Root Partition\Deposited Pages |
+| `na` | **unattributed** = `used − priv − mc − vbs − pp − np − drv − code − fc − mod` (≥ 0): page tables, shared and mapped memory, driver-locked memory, memory given to the hypervisor, kernel stacks | computed |
 | `h` / `n` | total handles / process count | |
 | `p` | `[name, private RAM, commit, instances, handles]` per process **name**: top 20 by private RAM + top 10 by commit | |
 | `tp` | `[name, PID, private RAM, commit, handles]`: top 10 individual processes by commit (minute readings only) | |
@@ -49,10 +56,29 @@ All counters come from the raw WMI performance classes (`Win32_PerfRawData_PerfO
 | `sleep` / `hibernate` | entering sleep (`d` = target state `S3`, `S4`…) | Kernel-Power 42 |
 | `wake` | wake from sleep | Power-Troubleshooter 1 |
 | `logon` / `logoff` | sign-in / sign-out (`d` = account) | Winlogon 7001 / 7002 |
+| `standby_in` / `standby_out` | entering / leaving Modern Standby (laptops without S3 sleep) | Kernel-Power 506 / 507 |
+| `suspend` / `resume`, `display` (`d` = screens), `net`, `proc_big` (`d` = program and size), `app_update` (`d` = old → new version) | seen by MemWatch itself (1.1+) | MemWatch |
 | `lock` / `unlock`, `app_start` / `app_stop`, `export` | seen by MemWatch itself (`app_stop` `d` = `quit`, `update`, `logoff`, `shutdown`) | MemWatch |
+
+## Pool tags (`pooltags.jsonl`)
+
+`{"t", "bt", "np": total non-paged MB, "pp": total paged MB, "tags": [[tag, non-paged KB, paged KB, non-paged live allocations, paged live allocations], …]}`
+holds the 50 biggest tags plus every tag already followed in the current kernel session (fast growers included), from
+`NtQuerySystemInformation(SystemPoolTagInformation)` — the data PoolMon shows.
+
+## Page-by-page breakdown (`pages.jsonl`, advanced measurements)
+
+`{"t", "bt", priv, file, pfm, pt, pp, np, pte, sess, meta, awe, lock, kstk, other, zero, free, sb, mod, bad, tot, sec}` in MB:
+active pages by use (process private, mapped files, page-file-backed shared memory, page tables, paged / non-paged pool,
+system PTEs, session private, metafile, AWE, driver-locked, kernel stacks, other = “Unused → Active” in RAMMap),
+then the zero, free, standby, modified and bad lists, the total and how long the query took. Read from the PFN database
+(`NtQuerySystemInformation(SystemSuperfetchInformation)`, the source RAMMap uses) by an elevated helper started by
+the “MemWatch Advanced” scheduled task.
 
 ## Dashboard file (`%LOCALAPPDATA%\MemWatch\web\data.js`)
 
-`window.MW = { ver, gen, lang, host, repo, sampleSec, aggMin, retention, minuteHours, dataDir, sys, names, min, agg, ev }`
+`window.MW = { ver, gen, lang, host, repo, sampleSec, aggMin, retention, minuteHours, dataDir, sys, names, upd, advOn, adv, ptStatus, tagmap, min, agg, ev, pt, pg }`
 where `min` holds the last 48 hours of minute readings, `agg` the 15-minute history, `ev` the events,
-`names` every current process name and `sys` a few system facts (fast startup, VBS, GPUs…).
+`names` every current process name, `sys` a few system facts (fast startup, VBS, GPUs, third-party drivers…),
+`upd` the version offered by the update check, `advOn` / `adv` the state of advanced measurements, `pt` the pool tag
+readings (first reading of each kernel session + last 7 days) and `pg` the page-by-page readings.

@@ -163,6 +163,7 @@ namespace MemWatch.Setup
             try
             {
                 Instance.StopRunning(TimeSpan.FromSeconds(10));
+                RemoveAdvancedTask(quiet);
                 SetAutostart(false);
                 try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch (Exception ex) { Log.Error("Uninstall key", ex); }
                 TryDelete(ShortcutPath);
@@ -180,6 +181,19 @@ namespace MemWatch.Setup
             }
         }
 
+        /// <summary>The advanced-measurements task runs elevated: deleting it may need administrator approval.</summary>
+        private static void RemoveAdvancedTask(bool quiet)
+        {
+            try
+            {
+                if (!Monitoring.Advanced.TaskExists()) return;
+                if (Monitoring.Advanced.Disable() == 0) return;
+                if (!quiet) Monitoring.Advanced.RequestChange(false);
+                if (Monitoring.Advanced.TaskExists()) Log.Write("Uninstall: the \"" + Monitoring.Advanced.TaskName + "\" scheduled task could not be removed");
+            }
+            catch (Exception ex) { Log.Error("Advanced task removal", ex); }
+        }
+
         private static void RemoveInstallDir()
         {
             var dir = AppInfo.InstallDir;
@@ -187,7 +201,7 @@ namespace MemWatch.Setup
             if (AppInfo.IsRunningInstalled)
             {
                 // We cannot delete our own exe while running: let cmd do it a few seconds after we exit.
-                Process.Start(new ProcessStartInfo("cmd.exe", "/c ping 127.0.0.1 -n 4 > nul & rmdir /s /q \"" + dir + "\"")
+                Process.Start(new ProcessStartInfo("cmd.exe", "/c ping 127.0.0.1 -n 15 > nul & rmdir /s /q \"" + dir + "\"")
                 {
                     UseShellExecute = false,
                     CreateNoWindow = true,

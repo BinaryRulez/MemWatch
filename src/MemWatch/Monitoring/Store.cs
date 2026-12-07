@@ -30,7 +30,11 @@ namespace MemWatch.Monitoring
         private AggregateBucket _bucket;
         private string _lastMaintenance = "";
 
+        public const int PoolTagDays = 7;
+        public const int PoolTagRetentionDays = 30;
+
         public string AggFile => Path.Combine(AppInfo.DataDir, "agg15.jsonl");
+        public string PoolTagsFile => Path.Combine(AppInfo.DataDir, "pooltags.jsonl");
         public string EventsFile => Path.Combine(AppInfo.DataDir, "events.jsonl");
         private string StateFile => Path.Combine(AppInfo.DataDir, "state.json");
 
@@ -39,10 +43,19 @@ namespace MemWatch.Monitoring
         public string SysJson { get; set; } = "{}";
         public StoreState State { get; } = new StoreState();
 
+        /// <summary>Version offered by the update check, shown in the dashboard ("" = none).</summary>
+        public string PendingUpdate { get; set; } = "";
+        /// <summary>Whether the advanced-measurements task is installed.</summary>
+        public bool AdvancedEnabled { get; set; }
+        /// <summary>"ok", "denied" or an error message, for pool tag readings.</summary>
+        public string PoolTagStatus { get; set; } = "";
+
         public sealed class StoreState
         {
             public long MaxRecordId;
             public string LastEventTime = "";
+            /// <summary>Bumped when new event ids are imported, so older occurrences get imported once.</summary>
+            public int EventSchema;
         }
 
         // ------------------------------------------------------------------ loading
@@ -69,6 +82,7 @@ namespace MemWatch.Monitoring
                         var d = Json.ParseObject(File.ReadAllText(StateFile, Encoding.UTF8));
                         if (d.TryGetValue("maxRid", out var r) && r != null) State.MaxRecordId = Convert.ToInt64(r, Json.Inv);
                         State.LastEventTime = Json.GetString(d, "lastEvTime") ?? "";
+                        if (d.TryGetValue("evSchema", out var es) && es != null) State.EventSchema = Convert.ToInt32(es, Json.Inv);
                     }
                 }
                 catch (Exception ex) { Log.Error("state.json", ex); }
@@ -88,7 +102,7 @@ namespace MemWatch.Monitoring
             {
                 try
                 {
-                    File.WriteAllText(StateFile, "{\"maxRid\":" + State.MaxRecordId + ",\"lastEvTime\":" + Json.Str(State.LastEventTime) + "}", Utf8);
+                    File.WriteAllText(StateFile, "{\"maxRid\":" + State.MaxRecordId + ",\"lastEvTime\":" + Json.Str(State.LastEventTime) + ",\"evSchema\":" + State.EventSchema + "}", Utf8);
                 }
                 catch (Exception ex) { Log.Error("Save state", ex); }
             }
@@ -144,6 +158,39 @@ namespace MemWatch.Monitoring
 
         public void AddAppEvent(string kind, string detail = "") => AddEvent(DateTime.Now, kind, detail, "app", 0);
 
+        public void AddPoolTags(string line)
+        {
+            lock (Sync)
+            {
+                try { File.AppendAllText(PoolTagsFile, line + "\n", Utf8); } catch (Exception ex) { Log.Error("pooltags", ex); }
+            }
+        }
+
+        /// <summary>
+        /// Pool tag readings for the dashboard: the first reading of every kernel session still on file (the baseline)
+        /// plus everything from the last <see cref="PoolTagDays"/> days. The file can also be written by the elevated helper.
+        /// </summary>
+        public List<string> PoolTagLines()
+        {
+            var all = ReadLines(PoolTagsFile).ToList();
+            var cut = Json.Ts(DateTime.Now.AddDays(-PoolTagDays));
+            var seenBoot = new HashSet<string>();
+            var keep = new List<string>();
+            foreach (var l in all)
+            {
+                var bt = BootOf(l);
+                var firstOfBoot = seenBoot.Add(bt);
+                if (firstOfBoot || string.CompareOrdinal(Json.LineTime(l), cut) >= 0) keep.Add(l);
+            }
+            return keep;
+        }
+
+        private static string BootOf(string line)
+        {
+            var i = line.IndexOf("\"bt\":\"", StringComparison.Ordinal);
+            return i < 0 || line.Length < i + 25 ? "" : line.Substring(i + 6, 19);
+        }
+
         // ------------------------------------------------------------------ dashboard data
         public void WriteDataJs(string path)
         {
@@ -161,10 +208,18 @@ namespace MemWatch.Monitoring
                   .Append(",\"minuteHours\":").Append(MinuteHours)
                   .Append(",\"dataDir\":").Append(Json.Str(AppInfo.DataDir))
                   .Append(",\"sys\":").Append(SysJson)
-                  .Append(",\"names\":").Append(NamesJson);
+                  .Append(",\"names\":").Append(NamesJson)
+                  .Append(",\"upd\":").Append(Json.Str(PendingUpdate))
+                  .Append(",\"advOn\":").Append(AdvancedEnabled ? "true" : "false")
+                  .Append(",\"adv\":").Append(Advanced.StatusJson())
+                  .Append(",\"ptStatus\":").Append(Json.Str(PoolTagStatus))
+                  .Append(",\"tagmap\":").Append(TagResolver.MapJson());
                 sb.Append(",\n\"min\":[").Append(string.Join(",\n", _minLines)).Append(']');
                 sb.Append(",\n\"agg\":[").Append(string.Join(",\n", _aggLines)).Append(']');
                 sb.Append(",\n\"ev\":[").Append(string.Join(",\n", _evLines)).Append(']');
+                sb.Append(",\n\"pt\":[").Append(string.Join(",\n", PoolTagLines())).Append(']');
+                var pgCut = Json.Ts(DateTime.Now.AddDays(-RetentionDays));
+                sb.Append(",\n\"pg\":[").Append(string.Join(",\n", ReadLines(Advanced.PagesFile).Where(l => string.CompareOrdinal(Json.LineTime(l), pgCut) >= 0))).Append(']');
                 sb.Append("};\n");
                 text = sb.ToString();
             }
@@ -188,6 +243,13 @@ namespace MemWatch.Monitoring
         }
 
         // ------------------------------------------------------------------ retention
+        private static void TrimFile(string path, string cut)
+        {
+            var lines = ReadLines(path).ToList();
+            var keep = lines.Where(l => string.CompareOrdinal(Json.LineTime(l), cut) >= 0).ToList();
+            if (keep.Count != lines.Count) File.WriteAllText(path, keep.Count == 0 ? "" : string.Join("\n", keep) + "\n", Utf8);
+        }
+
         public void DailyMaintenance()
         {
             var today = DateTime.Now.ToString("yyyy-MM-dd", Json.Inv);
@@ -204,6 +266,8 @@ namespace MemWatch.Monitoring
                     var cut = Json.Ts(DateTime.Now.AddDays(-RetentionDays));
                     var aggKeep = _aggLines.Where(l => string.CompareOrdinal(Json.LineTime(l), cut) >= 0).ToList();
                     if (aggKeep.Count != _aggLines.Count) { _aggLines = aggKeep; File.WriteAllText(AggFile, string.Join("\n", aggKeep) + "\n", Utf8); }
+                    TrimFile(PoolTagsFile, Json.Ts(DateTime.Now.AddDays(-PoolTagRetentionDays)));
+                    TrimFile(Advanced.PagesFile, cut);
                     var evKeep = _evLines.Where(l => string.CompareOrdinal(Json.LineTime(l), cut) >= 0).ToList();
                     if (evKeep.Count != _evLines.Count) { _evLines = evKeep; File.WriteAllText(EventsFile, string.Join("\n", evKeep) + "\n", Utf8); }
                 }

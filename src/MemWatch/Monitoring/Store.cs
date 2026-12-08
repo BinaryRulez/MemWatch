@@ -213,7 +213,8 @@ namespace MemWatch.Monitoring
                   .Append(",\"advOn\":").Append(AdvancedEnabled ? "true" : "false")
                   .Append(",\"adv\":").Append(Advanced.StatusJson())
                   .Append(",\"ptStatus\":").Append(Json.Str(PoolTagStatus))
-                  .Append(",\"tagmap\":").Append(TagResolver.MapJson());
+                  .Append(",\"tagmap\":").Append(TagResolver.MapJson())
+                  .Append(",\"mf\":").Append(MiniFilters.SavedJson());
                 sb.Append(",\n\"min\":[").Append(string.Join(",\n", _minLines)).Append(']');
                 sb.Append(",\n\"agg\":[").Append(string.Join(",\n", _aggLines)).Append(']');
                 sb.Append(",\n\"ev\":[").Append(string.Join(",\n", _evLines)).Append(']');

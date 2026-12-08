@@ -74,6 +74,9 @@ if ($p.elevated) {
     if ([math]::Abs($sum - $u.tot) -gt $u.tot * 0.01) { Fail "page categories ($sum MB) do not add up to the total ($($u.tot) MB)" }
     if ($u.tot -lt $ram * 0.85 -or $u.tot -gt $ram * 1.15) { Fail "page total $($u.tot) MB is far from the installed RAM $ram MB" }
     if ($u.priv -le 0 -or $u.pt -le 0 -or $u.np -le 0) { Fail 'implausible page breakdown (private, page tables or non-paged pool at 0)' }
+    Write-Host ('    file-system filters: {0} · {1}' -f $p.miniFilters, $p.miniFilterList)
+    if (-not ($p.miniFilters -is [int] -or $p.miniFilters -is [long]) -or $p.miniFilters -lt 3) { Fail "file-system filters: $($p.miniFilters)" }
+    if ($p.miniFilterList -notmatch 'WdFilter|FileInfo|bindflt|luafv|wcifs') { Fail 'no well-known Microsoft filter in the list' }
 }
 
 Step 'Native measurements without administrator rights (runas /trustlevel, informative)'

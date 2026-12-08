@@ -12,6 +12,7 @@ Memory values are in **MB**. Times are local, formatted `yyyy-MM-ddTHH:mm:ss`, a
 | `pooltags.jsonl` | kernel pool usage per tag, every 15 minutes | 30 days |
 | `pages.jsonl` | page-by-page RAM breakdown (advanced measurements only), every 15 minutes | 90 days |
 | `tagmap.json` | loaded driver files that contain each tracked pool tag | rebuilt weekly |
+| `minifilters.json` | file-system filter drivers loaded (advanced measurements only), refreshed hourly | latest only |
 | `advanced-status.json` | last run of the advanced-measurements helper | — |
 | `state.json` | last imported event-log record | — |
 | `memwatch.log` | errors | ~2 MB |
@@ -75,10 +76,17 @@ then the zero, free, standby, modified and bad lists, the total and how long the
 (`NtQuerySystemInformation(SystemSuperfetchInformation)`, the source RAMMap uses) by an elevated helper started by
 the “MemWatch Advanced” scheduled task.
 
+## File-system filters (`minifilters.json`, advanced measurements)
+
+`{"t", "filters": [{"name", "altitude", "instances", "legacy", "file", "company", "description", "version"}, …]}`: the list
+`fltmc filters` shows (`FilterFindFirst` / `FilterFindNext`), with the driver file and its version details read from the
+service's `ImagePath`. Tags such as `FMfn` are allocated by fltmgr.sys on behalf of one of these filters.
+
 ## Dashboard file (`%LOCALAPPDATA%\MemWatch\web\data.js`)
 
-`window.MW = { ver, gen, lang, host, repo, sampleSec, aggMin, retention, minuteHours, dataDir, sys, names, upd, advOn, adv, ptStatus, tagmap, min, agg, ev, pt, pg }`
+`window.MW = { ver, gen, lang, host, repo, sampleSec, aggMin, retention, minuteHours, dataDir, sys, names, upd, advOn, adv, ptStatus, tagmap, mf, min, agg, ev, pt, pg }`
 where `min` holds the last 48 hours of minute readings, `agg` the 15-minute history, `ev` the events,
 `names` every current process name, `sys` a few system facts (fast startup, VBS, GPUs, third-party drivers…),
 `upd` the version offered by the update check, `advOn` / `adv` the state of advanced measurements, `pt` the pool tag
-readings (first reading of each kernel session + last 7 days) and `pg` the page-by-page readings.
+readings (first reading of each kernel session + last 7 days), `mf` the content of `minifilters.json` and `pg` the
+page-by-page readings.

@@ -34,7 +34,7 @@ namespace MemWatch.Export
                 foreach (var f in Directory.GetFiles(AppInfo.MinuteDir, "*.jsonl"))
                     if (string.CompareOrdinal(Path.GetFileNameWithoutExtension(f), cutDay) >= 0)
                         File.Copy(f, Path.Combine(minDir, Path.GetFileName(f)));
-                foreach (var f in new[] { store.AggFile, store.EventsFile, AppInfo.LogFile, store.PoolTagsFile, Advanced.PagesFile, Advanced.StatusFile, TagResolver.MapFile })
+                foreach (var f in new[] { store.AggFile, store.EventsFile, AppInfo.LogFile, store.PoolTagsFile, Advanced.PagesFile, Advanced.StatusFile, TagResolver.MapFile, MiniFilters.FilePath })
                     if (File.Exists(f)) File.Copy(f, Path.Combine(dataDir, Path.GetFileName(f)));
 
                 Dashboard.WriteFiles(store, Path.Combine(tmp, "dashboard"));
@@ -109,6 +109,7 @@ namespace MemWatch.Export
             sb.AppendLine("| `data/events.jsonl` | " + (fr ? "démarrages, arrêts, sessions, veilles" : "boots, shutdowns, sessions, sleep") + " |");
             sb.AppendLine("| `data/pooltags.jsonl` | " + (fr ? "tags du pool noyau (type PoolMon), toutes les 15 min" : "kernel pool tags (PoolMon-style), every 15 min") + " |");
             sb.AppendLine("| `data/tagmap.json` | " + (fr ? "pilotes qui contiennent chaque tag suivi" : "drivers that contain each tracked tag") + " |");
+            sb.AppendLine("| `data/minifilters.json` | " + (fr ? "filtres de fichiers chargés (fltmc filters) avec leur éditeur, si mesures avancées" : "loaded file-system filters (fltmc filters) with their publisher, with advanced measurements") + " |");
             sb.AppendLine("| `data/pages.jsonl` | " + (fr ? "répartition page par page de la RAM (mesures avancées, si activées)" : "page-by-page RAM breakdown (advanced measurements, if enabled)") + " |");
             sb.AppendLine("| `data/memwatch.log` | " + (fr ? "erreurs de MemWatch" : "MemWatch errors") + " |");
             sb.AppendLine("| `dashboard/dashboard.html` | " + (fr ? "le tableau de bord avec un instantané des données" : "the dashboard with a snapshot of the data") + " |").AppendLine();

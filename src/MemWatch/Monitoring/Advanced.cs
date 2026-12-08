@@ -121,9 +121,15 @@ namespace MemWatch.Monitoring
                 var exeStamp = ExeStamp();
                 var next = DateTime.Now.AddSeconds(20);
                 var failures = 0;
+                var nextFilters = DateTime.MinValue;
                 var trayMissing = 0;
                 while (true)
                 {
+                    if (DateTime.Now >= nextFilters)
+                    {
+                        MiniFilters.Save(); // file-system filters: the owners of the FM* pool tags
+                        nextFilters = DateTime.Now.AddHours(1);
+                    }
                     if (DateTime.Now >= next)
                     {
                         var ok = CollectOnce(PagesFile, true);

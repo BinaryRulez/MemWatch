@@ -97,6 +97,13 @@ namespace MemWatch
                 o["pageUseLine"] = PageUse.ToLine(DateTime.Now, DateTime.Now, r);
             }
             catch (Exception ex) { o["pageUse"] = ex.Message; }
+            try
+            {
+                var filters = MiniFilters.Query();
+                o["miniFilters"] = filters.Count;
+                o["miniFilterList"] = string.Join(", ", filters.ConvertAll(f => f.Name + " " + f.Altitude + " " + (f.Company ?? "?")));
+            }
+            catch (Exception ex) { o["miniFilters"] = ex.Message; }
             var json = Json.Serialize(o);
             if (string.IsNullOrEmpty(file)) Console.WriteLine(json);
             else System.IO.File.WriteAllText(file, json);

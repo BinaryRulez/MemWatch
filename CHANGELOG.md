@@ -3,6 +3,22 @@
 All notable changes to MemWatch are listed here. To publish a release, add a section for the new version,
 set the same number in `version.txt` and push to `main`: CI builds, tests and publishes it.
 
+## [1.2.0] - 2026-12-08
+
+A report that concludes.
+
+- **Verdict** at the top of the dashboard and of the report: what leaks, at what pace, the likely culprit and what to
+  do, in a few lines.
+- Tags allocated by a Windows component **on behalf of other drivers** (filter manager `FM*`, DirectX `Dx*`, network
+  stack, kernel objects of programs) are explained as such: fltmgr.sys or dxgkrnl.sys is no longer given as the owner.
+- Advanced measurements now list the **file-system filter drivers** (what `fltmc filters` shows) with their publisher;
+  when a filter-manager tag grows, filters from other publishers than Microsoft become the suspects.
+- The unattributed baseline can no longer end above the measured value.
+- Suspects are listed only with a clue (a growing tag in their driver, or a growing tag of their kind of driver).
+- Compressed-memory store tags (`sm*`) are no longer reported as growing.
+- “Large program started” events: only for programs that really reach 300 MB right after starting; system processes
+  (svchost, TiWorker…) and MemWatch itself are left out.
+
 ## [1.1.0] - 2026-12-07
 
 Better diagnosis of kernel and driver leaks, and figures that agree with each other.

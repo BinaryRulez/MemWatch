@@ -43,7 +43,8 @@ function run(opts) {
   const ptl = [];
   for (let i = 0; i < minutes; i += 15) {
     const t = new Date(start.getTime() + i * 60e3); const h = i / 60;
-    ptl.push({ t: ts(t), bt, np: 700, pp: 900, tags: [['NvXx', 80000 + 120 * 1024 * h / 24, 0, 1000 + i, 0], ['Ntff', 0, 150000, 0, 3000], ['File', 20000, 0, 500, 0]] });
+    const grow = opts.fm ? ['FMfn', 0, 100000 + 1400 * 1024 * h / 24, 0, 1000 + i] : ['NvXx', 80000 + 120 * 1024 * h / 24, 0, 1000 + i, 0];
+    ptl.push({ t: ts(t), bt, np: 700, pp: 900, tags: [grow, ['Ntff', 0, 150000, 0, 3000], ['File', 20000, 0, 500, 0], ['smNp', 0, 50000 + (i % 120) * 900, 0, 10]] });
   }
   // advanced measurements every 15 minutes from hour 2: page tables grow
   const pg = [];
@@ -57,6 +58,13 @@ function run(opts) {
     tagmap: { NvXx: [['nvlddmkm.sys', 'NVIDIA Corporation', 'NVIDIA Windows Kernel Mode Driver', '32.0.15.6094']], Ntff: [['*', '40']] },
     sys: { fastStartup: 0, vbs: 2, drivers: [['NVIDIA', 'NVIDIA GeForce RTX 4060 Laptop GPU', '32.0.15.6094', '2024-08-01'], ['Realtek', 'Realtek Audio', '6.0.9000.1', '2021-03-01']] },
     names: ['svchost', 'NVDisplay.Container', 'RtkAudUService64', 'explorer'], min: opts.legacy ? min.map(({ mc, vbs, hv, ...rest }) => rest) : min, agg: [], ev, pt: opts.legacy ? [] : ptl, pg: opts.legacy ? [] : pg };
+    if (opts.fm) {
+      data.tagmap.FMfn = [['fltmgr.sys', 'Microsoft Corporation', 'Microsoft Filesystem Filter Manager', '10.0.26100.1']];
+      data.mf = { t: last.t, filters: [
+        { name: 'WdFilter', altitude: '328010', instances: 5, legacy: false, file: 'WdFilter.sys', company: 'Microsoft Corporation', description: 'Microsoft antimalware file system filter driver', version: '4.18' },
+        { name: 'bindflt', altitude: '409800', instances: 1, legacy: false, file: 'bindflt.sys', company: 'Microsoft Corporation', description: 'Windows Bind Filter Driver', version: '10.0' },
+        { name: 'AcmeGuard', altitude: '385100', instances: 4, legacy: false, file: 'acmeguard.sys', company: 'Acme Software', description: 'Acme real-time file protection', version: '2.1.0' }] };
+    }
     if (opts.legacy) { data.advOn = false; data.adv = {}; data.ptStatus = ''; data.tagmap = {}; }
 
   const dir = mkdtempSync(join(tmpdir(), 'mw-dash-'));
@@ -76,7 +84,8 @@ function run(opts) {
     'Tags du pool qui grossissent', '“NvXx”', 'nvlddmkm.sys (NVIDIA Corporation)',
     'Répartition page par page', 'Les tables de pages grossissent',
     'fait un palier à chaque sortie de veille',
-    'Pistes à tester', '★ tag en croissance',
+    'Composants à vérifier en premier', '★ tag en croissance',
+    'id="verdict" class=""', 'Fuite de mémoire noyau dans nvlddmkm.sys (NVIDIA Corporation)', '## Verdict',
     'R² = ',
     '## État actuel (dernier relevé', '## Tags du pool (session noyau en cours', '## Répartition page par page',
   ];
@@ -88,6 +97,10 @@ function run(opts) {
 }
 
 run({ name: 'leak, 40 h, French', hours: 40, lang: 'fr' });
+run({ name: 'file-system filter leak (FMfn), 40 h, French', hours: 40, lang: 'fr', fm: true,
+  expect: ['Un pilote « filtre de fichiers » fuit de la mémoire noyau', 'fltmgr.sys lui-même n\'est que l\'intermédiaire', 'AcmeGuard (Acme Software)',
+    'Composants à vérifier en premier', 'filtre de fichiers — Acme real-time file protection', '## Verdict', 'Que faire'],
+  reject: ['WdFilter (Microsoft', '“smNp”'] });
 run({ name: 'young session, 19 h, English, data from 1.0', hours: 19, lang: 'en', legacy: true,
   expect: ['“Unattributed” memory keeps growing', 'Less than 24 h of readings', 'Still collecting', 'Turn on <b>advanced measurements</b>', 'PoolMon', '## Current state (last reading'],
   reject: ['>Critical<', 'Confidence: high'] });

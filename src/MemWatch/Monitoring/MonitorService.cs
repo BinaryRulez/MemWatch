@@ -33,8 +33,9 @@ namespace MemWatch.Monitoring
         private readonly HashSet<string> _trackedTags = new HashSet<string>(StringComparer.Ordinal);
         private DateTime _trackedBoot;
         private List<PoolTags.Tag> _baselineTags;
-        private readonly Dictionary<string, DateTime> _lastBig = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
-        private HashSet<string> _bigNow;
+        private Dictionary<string, DateTime> _firstSeen;
+        private readonly HashSet<string> _announced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Regex SystemProcesses = new Regex(@"^(svchost|TiWorker|TrustedInstaller|MemWatch|MsMpEng|MpDefenderCoreService|SearchHost|SearchIndexer|dwm|csrss|services|lsass|WmiPrvSE|explorer|RuntimeBroker|ShellExperienceHost|StartMenuExperienceHost|sihost|ctfmon|audiodg|spoolsv|wuauclt|MoUsoCoreWorker|CompatTelRunner)$", RegexOptions.IgnoreCase);
 
         /// <summary>Raised on the worker thread after each successful reading.</summary>
         public event Action<Sample> SampleTaken;
@@ -150,22 +151,36 @@ namespace MemWatch.Monitoring
         }
 
         // ------------------------------------------------------------------ large programs starting (games, VMs…)
+        /// <summary>
+        /// A program counts as "started" when it reaches the threshold within 15 minutes of appearing. Programs that were
+        /// already running (svchost growing, an update worker…) and Windows / MemWatch processes are left out.
+        /// </summary>
         private void DetectBigPrograms(Sample s)
         {
-            var now = new HashSet<string>(s.PrivByName.Where(kv => kv.Value >= BigProcessMB && !NotPrograms.IsMatch(kv.Key)).Select(kv => kv.Key),
-                StringComparer.OrdinalIgnoreCase);
-            if (_bigNow != null)
+            var now = s.Time;
+            if (_firstSeen != null)
             {
-                foreach (var n in now)
+                foreach (var kv in s.PrivByName)
                 {
-                    if (_bigNow.Contains(n)) continue;
-                    // Once per program per 30 minutes, so a program hovering around the threshold does not flood the list.
-                    if (_lastBig.TryGetValue(n, out var last) && (s.Time - last).TotalMinutes < 30) continue;
-                    _store.AddAppEvent("proc_big", n + " (" + Math.Round(s.PrivByName[n]).ToString(Json.Inv) + " MB)");
+                    var n = kv.Key;
+                    if (!_firstSeen.ContainsKey(n)) _firstSeen[n] = now;
+                    if (kv.Value < BigProcessMB || NotPrograms.IsMatch(n) || SystemProcesses.IsMatch(n) || _announced.Contains(n)) continue;
+                    if ((now - _firstSeen[n]).TotalMinutes > 15) continue;
+                    _announced.Add(n);
+                    _store.AddAppEvent("proc_big", n + " (" + Math.Round(kv.Value).ToString(Json.Inv) + " MB)");
+                }
+                // Forget programs that closed, so their next start is seen again.
+                foreach (var gone in _firstSeen.Keys.Where(n => !s.PrivByName.ContainsKey(n)).ToList())
+                {
+                    _firstSeen.Remove(gone);
+                    _announced.Remove(gone);
                 }
             }
-            foreach (var n in now) _lastBig[n] = s.Time;
-            _bigNow = now;
+            else
+            {
+                // First reading: everything already running counts as "seen long ago".
+                _firstSeen = s.PrivByName.Keys.ToDictionary(n => n, n => DateTime.MinValue, StringComparer.OrdinalIgnoreCase);
+            }
         }
 
         private static void TryDelete(string path)

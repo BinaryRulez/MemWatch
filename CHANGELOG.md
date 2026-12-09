@@ -3,6 +3,20 @@
 All notable changes to MemWatch are listed here. To publish a release, add a section for the new version,
 set the same number in `version.txt` and push to `main`: CI builds, tests and publishes it.
 
+## [1.3.0] - 2026-12-09
+
+Names the driver behind a growing pool tag, with proof.
+
+- **Call-stack trace** (advanced measurements): 2 hours after MemWatch starts, then at most once a day, the helper
+  records the allocations of the fastest-growing pool tag with their call stacks for 15 minutes (Windows Performance
+  Recorder, built into Windows), keeps the ones not given back and attributes each to the first driver of its stack
+  above the kernel and the filter manager. The verdict then names that driver and what to do about it. No symbols,
+  nothing to install; the trace file is deleted after analysis.
+- Verdict: known Windows drivers explained (Defender, OneDrive cloud files, containers…), list of the file-system
+  filters loaded, and what MemWatch will do next when the culprit is not known yet.
+- Report: “Call-stack trace” and “File-system filters loaded” sections. Export: `pooltrace.json`.
+- `--pooltrace FILE [--tag TAG] [--seconds N]` runs one trace from the command line (administrator).
+
 ## [1.2.0] - 2026-12-08
 
 A report that concludes.

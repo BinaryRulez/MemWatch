@@ -77,7 +77,7 @@ and to *Settings › Apps › Installed apps*, then starts. Requirements: Window
 | Left-click the icon | Opens the dashboard |
 | Right-click › *Export for Claude* | Creates `MemWatch-export-….zip` on the Desktop |
 | Right-click › *Check for updates* | Downloads, verifies and installs the latest version (data is kept). Shows *Install update x.y.z* when one is waiting |
-| Right-click › *Advanced measurements (admin)* | Turns the page-by-page breakdown on or off (Windows asks for approval once) |
+| Right-click › *Advanced measurements (admin)* | Turns on or off the page-by-page breakdown, the list of file-system filters and the call-stack trace that names the driver behind a growing pool tag (Windows asks for approval once) |
 | Right-click › *Language / Langue* | Automatic, English or Français |
 | Right-click › *Quit* | Closes MemWatch **and** removes it from startup. Start it again from the Start menu to re-enable startup. |
 

@@ -65,6 +65,10 @@ function run(opts) {
         { name: 'bindflt', altitude: '409800', instances: 1, legacy: false, file: 'bindflt.sys', company: 'Microsoft Corporation', description: 'Windows Bind Filter Driver', version: '10.0' },
         { name: 'AcmeGuard', altitude: '385100', instances: 4, legacy: false, file: 'acmeguard.sys', company: 'Acme Software', description: 'Acme real-time file protection', version: '2.1.0' }] };
     }
+    if (opts.proof) data.ptr = { t: last.t, tag: 'FMfn', sec: 900, err: '', allocs: 52000, frees: 50100, stacks: 51800, outN: 1900, outKb: 9800,
+      owners: [{ m: 'wdfilter.sys', company: 'Microsoft Corporation', desc: 'Microsoft antimalware file system filter driver', ver: '4.18', n: 1700, kb: 8900, allocs: 30000 },
+               { m: 'cldflt.sys', company: 'Microsoft Corporation', desc: 'Cloud Files Mini Filter Driver', ver: '10.0', n: 200, kb: 900, allocs: 21800 }],
+      procs: [{ m: 'MsMpEng', n: 1500, kb: 7000 }] };
     if (opts.legacy) { data.advOn = false; data.adv = {}; data.ptStatus = ''; data.tagmap = {}; }
 
   const dir = mkdtempSync(join(tmpdir(), 'mw-dash-'));
@@ -99,8 +103,13 @@ function run(opts) {
 run({ name: 'leak, 40 h, French', hours: 40, lang: 'fr' });
 run({ name: 'file-system filter leak (FMfn), 40 h, French', hours: 40, lang: 'fr', fm: true,
   expect: ['Un pilote « filtre de fichiers » fuit de la mémoire noyau', 'fltmgr.sys lui-même n\'est que l\'intermédiaire', 'AcmeGuard (Acme Software)',
-    'Composants à vérifier en premier', 'filtre de fichiers — Acme real-time file protection', '## Verdict', 'Que faire'],
+    'Composants à vérifier en premier', 'filtre de fichiers — Acme real-time file protection', '## Verdict', 'Que faire',
+    'MemWatch va enregistrer les allocations de “FMfn”', '## Filtres de fichiers chargés'],
   reject: ['WdFilter (Microsoft', '“smNp”'] });
+run({ name: 'file-system filter leak with call-stack proof, 40 h, English', hours: 40, lang: 'en', fm: true, proof: true,
+  expect: ['wdfilter.sys is leaking kernel memory', 'Proof: MemWatch recorded the allocations', '91%', 'Microsoft Defender Antivirus', 'Update Defender',
+    '## Call-stack trace of “FMfn”', '| wdfilter.sys — Microsoft antimalware file system filter driver |', 'MsMpEng'],
+  reject: ['<li>Nothing to do yet'] });
 run({ name: 'young session, 19 h, English, data from 1.0', hours: 19, lang: 'en', legacy: true,
   expect: ['“Unattributed” memory keeps growing', 'Less than 24 h of readings', 'Still collecting', 'Turn on <b>advanced measurements</b>', 'PoolMon', '## Current state (last reading'],
   reject: ['>Critical<', 'Confidence: high'] });

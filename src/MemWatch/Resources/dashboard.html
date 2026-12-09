@@ -474,6 +474,26 @@ function growingTags(minMB){ return PTG&&PTG.spanH>=3 ? PTG.rows.filter(r=>r.g>=
 const MF = (D.mf&&D.mf.filters)||[];
 const MS_FILTER=/Microsoft/i;
 const thirdPartyFilters = () => MF.filter(f=>!MS_FILTER.test(f.company||'') && f.name);
+/* Pool tag trace with call stacks (advanced measurements): which driver the memory not given back was allocated for. */
+const PTR = D.ptr && D.ptr.tag ? D.ptr : null;
+/* What some Windows drivers belong to, and what to try when one of them leaks. */
+const MODULE_INFO={
+  'wdfilter.sys':{n:tr('Microsoft Defender Antivirus','l\'antivirus Microsoft Defender'),a:tr('Update Defender (Windows Security › Virus & threat protection › Protection updates) and Windows. If it keeps growing, a program that creates or scans huge numbers of files (games, launchers, build tools) can be excluded in Defender, or Defender replaced by another antivirus for a day to confirm.','Mettre à jour Defender (Sécurité Windows › Protection contre les virus et menaces › Mises à jour de protection) et Windows. Si ça continue, un programme qui crée ou fait analyser énormément de fichiers (jeux, lanceurs, outils de développement) peut être exclu dans Defender ; on peut aussi remplacer Defender par un autre antivirus pendant une journée pour confirmer.')},
+  'cldflt.sys':{n:tr('the cloud files filter (OneDrive and other sync apps)','le filtre des fichiers cloud (OneDrive et autres applis de synchronisation)'),a:tr('Update OneDrive (or the sync app), or pause it for a day and check that the tag stops growing.','Mettre à jour OneDrive (ou l\'appli de synchronisation), ou le mettre en pause pendant une journée et vérifier que le tag ne grossit plus.')},
+  'bindflt.sys':{n:tr('the bind filter (containers, Windows Sandbox, packaged apps)','le filtre de liaison (conteneurs, Windows Sandbox, applications empaquetées)'),a:tr('Close Docker, Windows Sandbox or the packaged apps you use, and update Windows.','Fermer Docker, Windows Sandbox ou les applications empaquetées utilisées, et mettre à jour Windows.')},
+  'wcifs.sys':{n:tr('the container isolation filter (Docker, Windows Sandbox)','le filtre d\'isolation des conteneurs (Docker, Windows Sandbox)'),a:tr('Close Docker or Windows Sandbox, and update Windows.','Fermer Docker ou Windows Sandbox, et mettre à jour Windows.')},
+  'prjflt.sys':{n:tr('the projected file system (virtual Git file systems, some sync tools)','le système de fichiers projeté (Git virtuel, certains outils de synchronisation)'),a:tr('Close the tool that projects files (VFS for Git, Scalar…), and update it.','Fermer l\'outil qui projette des fichiers (VFS for Git, Scalar…), et le mettre à jour.')},
+  'luafv.sys':{n:tr('UAC file virtualization','la virtualisation de fichiers de l\'UAC'),a:tr('An old program writes into protected folders: update or replace it.','Un vieux programme écrit dans des dossiers protégés : le mettre à jour ou le remplacer.')},
+  'wof.sys':{n:tr('Windows file compression (CompactOS, compressed game files)','la compression de fichiers de Windows (CompactOS, fichiers de jeux compressés)'),a:tr('Update Windows; a game or tool that compresses its files may be the trigger.','Mettre à jour Windows ; un jeu ou un outil qui compresse ses fichiers peut être le déclencheur.')},
+  'tcpip.sys':{n:tr('the Windows network stack (TCP/IP)','la pile réseau de Windows (TCP/IP)'),a:tr('Update Windows and the network, VPN and firewall software.','Mettre à jour Windows et les logiciels réseau, VPN et pare-feu.')},
+};
+const moduleName = o => (MODULE_INFO[(o.m||'').toLowerCase()]||{}).n || (o.desc? `${o.m} (${o.desc}${o.company?' — '+o.company:''})` : o.m+(o.company?` (${o.company})`:''));
+/* The trace result for a tag, when it names a driver. */
+function traceProof(tagName){
+  if(!PTR || PTR.tag!==tagName || PTR.err || !PTR.owners || !PTR.owners.length || !(PTR.outKb>0)) return null;
+  const o=PTR.owners.filter(x=>x.m && x.m[0]!=='(' && x.m!=='?')[0]; if(!o || !(o.kb>0)) return null;
+  return {o, share:o.kb/PTR.outKb, when:pt(PTR.t), info:MODULE_INFO[(o.m||'').toLowerCase()]};
+}
 
 /* ---- page-by-page breakdown (advanced measurements) */
 const PGK=[
@@ -888,7 +908,16 @@ function buildVerdict(){
   }
   const filters=thirdPartyFilters();
   const br= top? tagBroker(top.n) : null;
-  if(top && br && br.cat==='minifilter'){
+  const proof= top? traceProof(top.n) : null;
+  if(top && proof){
+    const o=proof.o, who=moduleName(o);
+    V.title=tr(`${o.m} is leaking kernel memory (tag ${tagLabel(top.n)})`,`${o.m} fait fuir la mémoire noyau (tag ${tagLabel(top.n)})`);
+    V.lines.unshift(tr(`The ${top.nonPaged?'non-paged':'paged'} pool tag ${tagLabel(top.n)} grew by ${mo(top.g)} in ${fmtDur(top.spanH*H)} (now ${mo(top.cur)}).`,`Le tag ${tagLabel(top.n)} du pool ${top.nonPaged?'non paginé':'paginé'} a pris ${mo(top.g)} en ${fmtDur(top.spanH*H)} (${mo(top.cur)} actuellement).`));
+    V.lines.push(tr(`Proof: MemWatch recorded the allocations of this tag with their call stacks (${fmtDT(proof.when)}, ${Math.round(PTR.sec/60)} min). Of the memory not given back (${mo(PTR.outKb/1024)}), ${pc(proof.share)} was requested by ${o.m}, that is ${who}.`,
+                    `Preuve : MemWatch a enregistré les allocations de ce tag avec leurs piles d'appels (${fmtDT(proof.when)}, ${Math.round(PTR.sec/60)} min). Sur la mémoire non rendue (${mo(PTR.outKb/1024)}), ${pc(proof.share)} a été demandée par ${o.m}, c'est-à-dire ${who}.`));
+    if(proof.share<0.5) V.lines.push(tr('Several drivers share the memory not given back: the trace will be repeated tomorrow to confirm.','Plusieurs pilotes se partagent la mémoire non rendue : la trace sera refaite demain pour confirmer.'));
+    V.next.push(proof.info? proof.info.a : tr(`Update the software that installed ${o.m}${o.company?` (${o.company})`:''}; if the tag keeps growing, disable or uninstall it and restart.`,`Mettre à jour le logiciel qui a installé ${o.m}${o.company?` (${o.company})`:''} ; si le tag continue de grossir, le désactiver ou le désinstaller, puis redémarrer.`));
+  } else if(top && br && br.cat==='minifilter'){
     V.title=tr('A file-system filter driver is leaking kernel memory','Un pilote « filtre de fichiers » fuit de la mémoire noyau');
     V.lines.unshift(tr(`The ${top.nonPaged?'non-paged':'paged'} pool tag ${tagLabel(top.n)} grew by ${mo(top.g)} in ${fmtDur(top.spanH*H)} (now ${mo(top.cur)}). fltmgr.sys itself is only the go-between: this tag holds ${br.t}`,
                        `Le tag ${tagLabel(top.n)} du pool ${top.nonPaged?'non paginé':'paginé'} a pris ${mo(top.g)} en ${fmtDur(top.spanH*H)} (${mo(top.cur)} actuellement). fltmgr.sys lui-même n'est que l'intermédiaire : ce tag contient des ${br.t}`));
@@ -900,7 +929,7 @@ function buildVerdict(){
     } else if(MF.length){
       V.lines.push(tr('All file-system filters currently loaded are from Microsoft: the culprit may be a filter that loads only at times (backup, sync), or a Microsoft one such as the cloud files filter (cldflt, OneDrive) or Defender (WdFilter).',
                       'Tous les filtres de fichiers chargés actuellement sont de Microsoft : le coupable peut être un filtre qui ne se charge que par moments (sauvegarde, synchro), ou un filtre Microsoft comme celui des fichiers cloud (cldflt, OneDrive) ou Defender (WdFilter).'));
-      V.next.push(tr('Pause OneDrive (and any other sync tool) for a day and watch whether the tag stops growing.',"Mettre OneDrive (et tout autre outil de synchronisation) en pause pendant une journée et regarder si le tag arrête de grossir."));
+      V.lines.push(tr(`Filters loaded: ${MF.map(f=>f.name).join(', ')}.`,`Filtres chargés : ${MF.map(f=>f.name).join(', ')}.`));
     } else {
       V.next.push(D.advOn? tr('The list of file-system filters appears after the next advanced reading. Meanwhile, run “fltmc filters” in an administrator Terminal to see them.','La liste des filtres de fichiers apparaît au prochain relevé avancé. En attendant, lancer « fltmc filters » dans un Terminal administrateur pour les voir.')
         : tr('Turn on advanced measurements: MemWatch then lists the file-system filters installed, or run “fltmc filters” in an administrator Terminal.',"Activer les mesures avancées : MemWatch liste alors les filtres de fichiers installés, ou lancer « fltmc filters » dans un Terminal administrateur."));
@@ -929,6 +958,11 @@ function buildVerdict(){
   } else {
     V.title=bad[0].title;
     if(bad[0].hyp) V.lines.unshift(bad[0].hyp);
+  }
+  if(top && !proof){
+    if(PTR && PTR.tag===top.n && PTR.err) V.lines.push(tr(`The automatic trace of this tag failed (${PTR.err}): it will be retried tomorrow.`,`La trace automatique de ce tag a échoué (${PTR.err}) : elle sera retentée demain.`));
+    else if(D.advOn) V.next.unshift(tr(`Nothing to do yet: MemWatch will record the allocations of ${tagLabel(top.n)} with their call stacks for 15 minutes (2 h after it starts, then once a day) and name the driver here.`,`Rien à faire pour l'instant : MemWatch va enregistrer les allocations de ${tagLabel(top.n)} avec leurs piles d'appels pendant 15 minutes (2 h après son démarrage, puis une fois par jour) et nommera le pilote ici.`));
+    else V.next.unshift(tr('Turn on advanced measurements (right-click the icon): MemWatch will then record the call stacks of this tag and name the driver.',"Activer les mesures avancées (clic droit sur l'icône) : MemWatch enregistrera alors les piles d'appels de ce tag et nommera le pilote."));
   }
   if(rate>0) V.next.push(tr('A restart gives the memory back until the cause is fixed.','Un redémarrage rend la mémoire en attendant que la cause soit corrigée.'));
   return V;
@@ -1203,6 +1237,21 @@ function buildMarkdown(){
     L.push(tr(`## Page-by-page breakdown (${fmtDT(PGG.a.ts)} → ${fmtDT(PGG.b.ts)})`,`## Répartition page par page (${fmtDT(PGG.a.ts)} → ${fmtDT(PGG.b.ts)})`),'');
     PGG.rows.forEach(r=>L.push(`- ${r.l}: ${mo(r.cur)} (${sgn(r.g,mo)})`));
     L.push('');
+  }
+  if(PTR){
+    L.push(tr(`## Call-stack trace of ${tagLabel(PTR.tag)} (${fmtDT(pt(PTR.t))}, ${Math.round(PTR.sec/60)} min)`,`## Trace des piles d'appels de ${tagLabel(PTR.tag)} (${fmtDT(pt(PTR.t))}, ${Math.round(PTR.sec/60)} min)`),'');
+    if(PTR.err) L.push(tr(`Failed: ${PTR.err}`,`Échec : ${PTR.err}`),'');
+    else {
+      L.push(tr(`${PTR.allocs} allocations, ${PTR.frees} given back, ${PTR.stacks} call stacks, ${PTR.outN} not given back (${mo(PTR.outKb/1024)}).`,`${PTR.allocs} allocations, ${PTR.frees} rendues, ${PTR.stacks} piles d'appels, ${PTR.outN} non rendues (${mo(PTR.outKb/1024)}).`),'');
+      L.push('| '+tr('Driver (first one above the kernel and fltmgr)','Pilote (premier au-dessus du noyau et de fltmgr)')+' | '+tr('Publisher','Éditeur')+' | '+tr('Allocations','Allocations')+' | '+tr('Not given back','Non rendues')+' |','|---|---|---|---|');
+      (PTR.owners||[]).forEach(o=>L.push(`| ${o.m}${o.desc?' — '+o.desc:''} | ${o.company||''} | ${o.allocs} | ${o.n} (${mo(o.kb/1024)}) |`));
+      if((PTR.procs||[]).length) L.push('',tr('Processes that triggered the allocations not given back: ','Processus à l\'origine des allocations non rendues : ')+PTR.procs.map(p=>`${p.m} (${mo(p.kb/1024)})`).join(', '));
+      L.push('');
+    }
+  }
+  if(MF.length){
+    L.push(tr('## File-system filters loaded','## Filtres de fichiers chargés'),'','| '+tr('Filter','Filtre')+' | Altitude | '+tr('File','Fichier')+' | '+tr('Publisher','Éditeur')+' | Version |','|---|---|---|---|---|');
+    MF.forEach(f=>L.push(`| ${f.name} | ${f.altitude||''} | ${f.file||''} | ${f.company||''} | ${f.version||''} |`)); L.push('');
   }
   L.push(tr('## Analyses and recommendations','## Analyses et recommandations'),'');
   for(const f of FINDINGS){

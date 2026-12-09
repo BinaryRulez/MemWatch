@@ -22,6 +22,7 @@ namespace MemWatch
     ///   --advanced      the elevated helper of "advanced measurements" (started by its scheduled task)
     ///   --advanced-enable [SID] / --advanced-disable   create / delete that task (run elevated)
     ///   --advanced-once FILE   one page-use reading appended to FILE (diagnostics / CI, needs admin rights)
+    ///   --pooltrace FILE [--tag TAG] [--seconds N]  records a pool tag with call stacks and names the drivers behind it (admin)
     ///   --probe FILE    writes which measurements work with the current rights to FILE (diagnostics / CI)
     /// </summary>
     internal static class Program
@@ -47,6 +48,7 @@ namespace MemWatch
                 if (Has("--advanced-disable")) return Advanced.Disable();
                 if (Has("--advanced-once")) return Advanced.CollectOnce(ArgAfter(args, "--advanced-once") ?? Advanced.PagesFile, false) ? 0 : 5;
                 if (Has("--probe")) return Probe(ArgAfter(args, "--probe"));
+                if (Has("--pooltrace")) return PoolTraceCli(ArgAfter(args, "--pooltrace"), ArgAfter(args, "--tag") ?? "FMfn", ArgAfter(args, "--seconds"));
                 if (Has("--once")) return Once();
                 if (Has("--uninstall")) return Installer.Uninstall(quiet);
                 if (Has("--install") || !AppInfo.IsRunningInstalled) return Installer.Install(quiet, !Has("--no-launch"));
@@ -64,6 +66,30 @@ namespace MemWatch
         {
             var i = Array.FindIndex(args, x => string.Equals(x.Trim(), flag, StringComparison.OrdinalIgnoreCase));
             return i >= 0 && i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[i + 1] : null;
+        }
+
+        /// <summary>--pooltrace FILE [--tag TAG] [--seconds N]: records one pool tag with call stacks while touching files, writes the analysis to FILE (CI, elevated).</summary>
+        private static int PoolTraceCli(string file, string tag, string seconds)
+        {
+            AppInfo.EnsureDirectories();
+            var sec = int.TryParse(seconds, out var s) && s > 0 ? s : 20;
+            var r = PoolTrace.Run(tag, sec, () =>
+            {
+                // File activity: every open asks the filter manager for file names (FMfn).
+                var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "MemWatch-trace-" + Guid.NewGuid().ToString("N"));
+                System.IO.Directory.CreateDirectory(dir);
+                var until = DateTime.Now.AddSeconds(Math.Max(5, sec - 5));
+                for (var i = 0; DateTime.Now < until; i++)
+                {
+                    var f = System.IO.Path.Combine(dir, "f" + (i % 500) + ".txt");
+                    System.IO.File.WriteAllText(f, "MemWatch " + i);
+                    System.IO.File.ReadAllText(f);
+                    if (i % 3 == 0) System.IO.File.Delete(f);
+                }
+                try { System.IO.Directory.Delete(dir, true); } catch { }
+            });
+            PoolTrace.Save(r, file);
+            return string.IsNullOrEmpty(r.Error) ? 0 : 6;
         }
 
         /// <summary>Tests every native measurement with the current rights and writes the outcome as JSON.</summary>

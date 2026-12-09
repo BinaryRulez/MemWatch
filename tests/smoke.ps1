@@ -96,6 +96,23 @@ if ($p.elevated) {
     if ($l.tot -le 0) { Fail 'empty advanced reading' }
 }
 
+Step 'Pool tag trace with call stacks (--pooltrace FMfn, 25 s)'
+if ($p.elevated) {
+    $traceOut = Join-Path $root 'pooltrace.json'
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $code = Invoke-MemWatch $Exe @('--pooltrace', $traceOut, '--tag', 'FMfn', '--seconds', '25')
+    if (-not (Test-Path $traceOut)) { Fail "--pooltrace exited with $code and wrote nothing" }
+    $tr = Get-Content $traceOut -Raw | ConvertFrom-Json
+    Write-Host ('    {0:N0} s · allocations {1} · frees {2} · stacks {3} · not freed {4} ({5} KB) · error: {6}' -f $sw.Elapsed.TotalSeconds, $tr.allocs, $tr.frees, $tr.stacks, $tr.outN, $tr.outKb, $tr.err)
+    foreach ($o in @($tr.owners)) { Write-Host ('      {0} ({1}) · {2} allocations · {3} not freed, {4} KB' -f $o.m, $o.company, $o.allocs, $o.n, $o.kb) }
+    foreach ($o in @($tr.procs)) { Write-Host ('      process {0} · {1} not freed, {2} KB' -f $o.m, $o.n, $o.kb) }
+    if ($tr.err) { Fail "pool trace: $($tr.err)" }
+    if ($tr.allocs -lt 10) { Fail 'pool trace: no FMfn allocation recorded' }
+    if ($tr.stacks -lt $tr.allocs * 0.5) { Fail 'pool trace: most allocations have no call stack' }
+    if (@($tr.owners | Where-Object { $_.m -like '*.sys' }).Count -lt 1) { Fail 'pool trace: no driver found above the filter manager' }
+    if (Test-Path (Join-Path $env:MEMWATCH_HOME 'data\trace\pool.etl')) { Fail 'pool trace: the .etl file was not deleted' }
+}
+
 Step 'Install (--install --quiet --no-launch)'
 $code = Invoke-MemWatch $Exe @('--install', '--quiet', '--no-launch')
 if ($code -ne 0) { Fail "--install exited with $code" }

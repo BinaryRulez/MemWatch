@@ -122,6 +122,7 @@ namespace MemWatch.Monitoring
                 var next = DateTime.Now.AddSeconds(20);
                 var failures = 0;
                 var nextFilters = DateTime.MinValue;
+                var nextTraceCheck = DateTime.Now.AddMinutes(1);
                 var trayMissing = 0;
                 while (true)
                 {
@@ -129,6 +130,11 @@ namespace MemWatch.Monitoring
                     {
                         MiniFilters.Save(); // file-system filters: the owners of the FM* pool tags
                         nextFilters = DateTime.Now.AddHours(1);
+                    }
+                    if (DateTime.Now >= nextTraceCheck)
+                    {
+                        PoolTrace.MaybeStart(); // names the driver behind the fastest-growing pool tag
+                        nextTraceCheck = DateTime.Now.AddMinutes(30);
                     }
                     if (DateTime.Now >= next)
                     {
@@ -141,6 +147,7 @@ namespace MemWatch.Monitoring
                     if (trayMissing >= 2) break; // MemWatch quit or is being updated
                     if (ExeStamp() != exeStamp) break;
                 }
+                PoolTrace.CancelIfRunning();
                 m.ReleaseMutex();
             }
             return 0;

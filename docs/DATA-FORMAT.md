@@ -13,6 +13,7 @@ Memory values are in **MB**. Times are local, formatted `yyyy-MM-ddTHH:mm:ss`, a
 | `pages.jsonl` | page-by-page RAM breakdown (advanced measurements only), every 15 minutes | 90 days |
 | `tagmap.json` | loaded driver files that contain each tracked pool tag | rebuilt weekly |
 | `minifilters.json` | file-system filter drivers loaded (advanced measurements only), refreshed hourly | latest only |
+| `pooltrace.json` | last call-stack trace of the fastest-growing pool tag (advanced measurements, at most daily) | latest only |
 | `advanced-status.json` | last run of the advanced-measurements helper | — |
 | `state.json` | last imported event-log record | — |
 | `memwatch.log` | errors | ~2 MB |
@@ -82,11 +83,19 @@ the “MemWatch Advanced” scheduled task.
 `fltmc filters` shows (`FilterFindFirst` / `FilterFindNext`), with the driver file and its version details read from the
 service's `ImagePath`. Tags such as `FMfn` are allocated by fltmgr.sys on behalf of one of these filters.
 
+## Call-stack trace (`pooltrace.json`, advanced measurements)
+
+`{"t", "tag", "sec", "err", "allocs", "frees", "stacks", "outN", "outKb", "owners": [{"m", "company", "desc", "ver", "n", "kb", "allocs"}], "procs": [{"m", "n", "kb"}]}`:
+allocations of `tag` recorded for `sec` seconds with their call stacks (WPR, `Pool` keyword, `PoolAllocation` stacks,
+tag filter), how many were freed during the trace, and the ones not given back (`outN`, `outKb`) grouped by the first
+driver of their stack that is not the kernel, HAL or fltmgr.sys (`owners`: `n` / `kb` not given back, `allocs` all
+allocations), and by the process that triggered them (`procs`).
+
 ## Dashboard file (`%LOCALAPPDATA%\MemWatch\web\data.js`)
 
-`window.MW = { ver, gen, lang, host, repo, sampleSec, aggMin, retention, minuteHours, dataDir, sys, names, upd, advOn, adv, ptStatus, tagmap, mf, min, agg, ev, pt, pg }`
+`window.MW = { ver, gen, lang, host, repo, sampleSec, aggMin, retention, minuteHours, dataDir, sys, names, upd, advOn, adv, ptStatus, tagmap, mf, ptr, min, agg, ev, pt, pg }`
 where `min` holds the last 48 hours of minute readings, `agg` the 15-minute history, `ev` the events,
 `names` every current process name, `sys` a few system facts (fast startup, VBS, GPUs, third-party drivers…),
 `upd` the version offered by the update check, `advOn` / `adv` the state of advanced measurements, `pt` the pool tag
-readings (first reading of each kernel session + last 7 days), `mf` the content of `minifilters.json` and `pg` the
+readings (first reading of each kernel session + last 7 days), `mf` the content of `minifilters.json`, `ptr` the content of `pooltrace.json` and `pg` the
 page-by-page readings.

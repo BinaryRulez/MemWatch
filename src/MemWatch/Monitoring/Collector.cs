@@ -104,6 +104,12 @@ namespace MemWatch.Monitoring
             var gpu = Gpu.Read(pids.GroupBy(x => x.Pid).ToDictionary(g => g.Key, g => g.First().Name));
             v["gsh"] = gpu.SharedMB;
             v["gde"] = gpu.DedicatedMB;
+            try
+            {
+                var line = System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus;
+                v["ac"] = line == System.Windows.Forms.PowerLineStatus.Online ? 1 : line == System.Windows.Forms.PowerLineStatus.Offline ? 0 : -1;
+            }
+            catch { v["ac"] = -1; }
             s.GpuJson = gpu.AdaptersJson;
             s.GpuProcessesJson = gpu.ProcessesJson;
             v["pcom"] = sumCom;

@@ -26,18 +26,21 @@ function run(opts) {
   const min = [], ev = [];
   ev.push({ t: bt, k: 'boot_cold', d: '', src: 'os', rid: 1 });
   wakes.forEach((w, i) => ev.push({ t: ts(w), k: 'standby_out', d: '', src: 'os', rid: 10 + i }));
+  let acc = 0;
   for (let i = 0; i < minutes; i++) {
     const t = new Date(start.getTime() + i * 60e3);
+    const steam = opts.procLeak && (Math.floor(i / 60) % 5) < 2;           // a game launcher open 2 hours out of 5
+    if (steam) acc += 6000 / 24 / 60 * 2.5;
     const h = i / 60;
     const appsOpen = (h % 24) > 2 && (h % 24) < 14;               // programs opened during the day
-    const leak = opts.ben ? 2700 * h / 24 : 1500 * h / 24 + stepAt(t); // continuous leak (+ steps at wake-ups)
+    const leak = opts.procLeak ? acc : opts.ben ? 2700 * h / 24 : 1500 * h / 24 + stepAt(t); // continuous leak (+ steps at wake-ups)
     const na = 3800 + leak + (appsOpen ? 900 : 0) + rnd() * 120;
     const priv = (appsOpen ? 9000 : 2500) + rnd() * 300;
     const np = 650 + 130 * h / 24 + rnd() * 5, pp = 900 + 300 * h / 24 + rnd() * 10;
     const used = priv + na + np + pp + 400 + 300 + 200 + 700 + 100;
     min.push({ t: ts(t), bt, tot: 31948, used, avail: 31948 - used, com: used * 1.4, lim: 72900, pp, ppv: pp + 50, np, drv: 80, code: 20,
       fc: 400, mod: 200, sb: 9000, free: 31948 - used - 9000, priv, pcom: priv * 1.3, na, h: 150000 + i * 30, n: 280, mc: 700, vbs: 110, hv: 900 + h * 2,
-      p: [['svchost', 240, 450, 81, 27000], ['Memory Compression', 700, 5, 1, 0], ['explorer', 160, 500, 1, 11000 + i]].concat(opts.ben ? [['dwm', 999, 2400, 1, 3172], ['vivaldi', 500 + 140 * h, 900 + 200 * h, 50, 20000]] : []), tp: [],
+      p: [['svchost', 240, 450, 81, 27000], ['Memory Compression', 700, 5, 1, 0], ['explorer', 160, 500, 1, 11000 + i]].concat(opts.ben ? [['dwm', 999, 2400, 1, 3172], ['vivaldi', 500 + 140 * h, 900 + 200 * h, 50, 20000]] : []).concat(steam ? [['steam', 450, 600, 3, 2000]] : []), tp: [], ac: 1,
       gpu: [['AMD Radeon(TM) Graphics', 600 + (opts.gpuLeak ? 2500 * h / 24 : 0) + rnd() * 30, 0], ['NVIDIA GeForce RTX 4060 Laptop GPU', 150, 1200]],
       gp: [['dwm', 400 + (opts.gpuLeak ? 2500 * h / 24 : 0), 300], ['vivaldi', 250, 100]],
       gsh: 750 + (opts.gpuLeak ? 2500 * h / 24 : 0) + rnd() * 30, gde: 1200 });
@@ -118,10 +121,12 @@ run({ name: 'file-system filter leak with call-stack proof, 40 h, English', hour
 run({ name: 'Ben 12/12: leak in “other active”, pools flat, French', hours: 40, lang: 'fr', ben: true,
   expect: ['Un pilote prend de la RAM directement, hors des pools : suspect n° 1, le pilote graphique', 'dwm.exe, qui dessine l\'écran via le pilote graphique, utilise 999 Mo',
     'puce graphique intégrée (AMD Radeon(TM) Graphics)', 'mode « GPU dédié »', 'La mémoire GPU partagée déclarée par les pilotes reste à', 'À part : vivaldi a pris', 'Maj+Échap',
-    '## Mémoire graphique'],
+    '## Mémoire graphique', 'la fuite avance au même rythme', '## Rythme de la fuite selon la situation'],
   reject: ['<h3>Fuite de mémoire noyau, très probablement un programme', '<li>Rien à faire pour l\'instant'] });
 run({ name: 'graphics driver keeps shared GPU memory, English', hours: 40, lang: 'en', ben: true, gpuLeak: true,
   expect: ['The AMD Radeon(TM) Graphics graphics driver keeps more and more RAM', 'Shared GPU memory (RAM kept for the graphics chip)', 'Biggest user right now: dwm', 'dedicated GPU'] });
+run({ name: 'leak only while a program runs, French', hours: 40, lang: 'fr', ben: true, procLeak: true,
+  expect: ['quand steam tourne', 'Laisser steam fermé pendant une journée'] });
 run({ name: 'young session, 19 h, English, data from 1.0', hours: 19, lang: 'en', legacy: true,
   expect: ['“Unattributed” memory keeps growing', 'Less than 24 h of readings', 'Still collecting', 'Turn on <b>advanced measurements</b>', 'PoolMon', '## Current state (last reading'],
   reject: ['>Critical<', 'Confidence: high'] });

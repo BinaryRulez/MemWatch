@@ -17,6 +17,10 @@ A short verdict that blames what really grows.
   the hypervisor, and the integrated graphics chip, with the dedicated-GPU test for laptops.
 - One screen: verdict, at most three actions, and programs that leak on their own (browsers) in one line each.
   The detailed analyses are folded under “Details” on the dashboard and moved to an appendix in the report.
+- **Correlation**: the leak pace is measured hour by hour and compared with what ran or was plugged in (each
+  program, screens, mains / battery). The verdict names a program or situation that drives the leak, or says that
+  the leak advances at the same pace whatever runs (a driver leaking on its own). Table in the report appendix.
+- Power source (mains / battery) recorded every minute.
 - The call-stack trace is announced only for tags that will actually be traced.
 
 ## [1.3.0] - 2026-12-09

@@ -37,6 +37,7 @@ Memory values are in **MB**. Times are local, formatted `yyyy-MM-ddTHH:mm:ss`, a
 | `vbs` | private working set of virtualization-based security (“Secure System”, LsaIso) — 1.1+ | Process |
 | `hv` | memory deposited into the hypervisor by the root partition, `-1` when not readable — 1.1+ | Hyper-V Hypervisor Root Partition\Deposited Pages |
 | `gsh` / `gde` | shared / dedicated GPU memory of all graphics chips (RAM kept for the GPU / video memory) — 1.4+ | GPU Adapter Memory |
+| `ac` | power source: 1 mains, 0 battery, -1 unknown — 1.4+ | System power status |
 | `na` | **unattributed** = `used − priv − mc − vbs − pp − np − drv − code − fc − mod` (≥ 0): page tables, shared and mapped memory, driver-locked memory, memory given to the hypervisor, kernel stacks | computed |
 | `h` / `n` | total handles / process count | |
 | `p` | `[name, private RAM, commit, instances, handles]` per process **name**: top 20 by private RAM + top 10 by commit | |

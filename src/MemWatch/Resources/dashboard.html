@@ -889,6 +889,47 @@ function analyze(){
 }
 const FINDINGS = analyze();
 
+
+/* ---- correlation: does the leak advance faster while something runs or is plugged in? */
+function correlation(){
+  if(!CUR || CUR.wSpanH<12) return null;
+  const pts=CUR.warm; if(pts.length<30) return null;
+  // Hour buckets with enough readings and no gap (sleep): growth of unattributed memory per hour.
+  const buckets=new Map();
+  for(const s of pts){ const k=Math.floor((s.ts-CUR.bts)/H); if(!buckets.has(k)) buckets.set(k,[]); buckets.get(k).push(s); }
+  const dispAt=t=>{ let d=null; for(const e of EV){ if(e.ts>t) break; if(e.k==='display'&&e.ts>=CUR.bts) d=e.d||null; } return d; };
+  const hours=[];
+  for(const [k,arr] of buckets){
+    const agg=arr[0].agg, need=agg?3:40; if(arr.length<need) continue;
+    const span=(arr[arr.length-1].ts-arr[0].ts)/H; if(span<(agg?0.45:0.75)) continue;
+    let gap=false; for(let i=1;i<arr.length;i++) if(arr[i].ts-arr[i-1].ts>(agg?20:5)*6e4) gap=true; if(gap) continue;
+    const q=Math.max(1,Math.floor(arr.length/4));
+    const first=median(arr.slice(0,q).map(s=>s.na)), last=median(arr.slice(-q).map(s=>s.na));
+    const f=new Map(); const add=(name,lbl)=>{ const o=f.get(name)||{lbl,n:0}; o.n++; f.set(name,o); };
+    for(const s of arr){
+      Object.keys(s.pm).forEach(n=>{ if(!IGNORE_GROWTH.test(n)) add('p:'+n, n); });
+      if(s.ac===1) add('ac',tr('on mains power','sur secteur')); else if(s.ac===0) add('bat',tr('on battery','sur batterie'));
+    }
+    const d=dispAt(arr[arr.length>>1].ts); if(d) f.set('d:'+d,{lbl:tr(`screens: ${d}`,`écrans : ${d}`),n:arr.length});
+    const present=new Map(); for(const [key,o] of f) if(o.n>=arr.length*0.5) present.set(key,o.lbl);
+    hours.push({rate:(last-first)/span, present});
+  }
+  if(hours.length<12) return null;
+  const all=new Map(); hours.forEach(h=>h.present.forEach((l,k)=>all.set(k,l)));
+  const mean=a=>a.reduce((x,y)=>x+y,0)/a.length, vari=(a,m)=>a.reduce((x,y)=>x+(y-m)*(y-m),0)/Math.max(1,a.length-1);
+  const overall=mean(hours.map(h=>h.rate));
+  const rows=[];
+  for(const [k,lbl] of all){
+    const inn=hours.filter(h=>h.present.has(k)).map(h=>h.rate), out=hours.filter(h=>!h.present.has(k)).map(h=>h.rate);
+    if(inn.length<4||out.length<4) continue;
+    const mi=mean(inn), mo_=mean(out), t=(mi-mo_)/Math.sqrt(vari(inn,mi)/inn.length+vari(out,mo_)/out.length||1e-9);
+    rows.push({k,lbl,mi,mo:mo_,ni:inn.length,no:out.length,t});
+  }
+  rows.sort((a,b)=>b.t-a.t);
+  const strong=rows.filter(r=>r.t>=3 && r.mi>=20 && r.mi>=2*Math.max(r.mo,5));
+  return {hours:hours.length, overall, rows, strong};
+}
+const CORR = correlation();
 /* ======================================================================= verdict: one answer, at the top */
 /* Graphics memory (“Shared GPU memory” in Task Manager) over the current kernel session. */
 function gpuGrowth(){
@@ -1001,7 +1042,6 @@ function buildVerdict(){
     if(r.k==='other'||r.k==='lock'||r.k==='pt'||r.k==='pfm'){
       V.title= r.k==='pt'? tr('Page tables keep growing: first suspect, the graphics driver','Les tables de pages grossissent : suspect n° 1, le pilote graphique')
         : tr('A driver takes RAM directly, outside the pools: first suspect, the graphics driver','Un pilote prend de la RAM directement, hors des pools : suspect n° 1, le pilote graphique');
-      V.lines.push(PG_HYP[r.k]||'');
       const hints=[];
       if(r.k==='other' && CUR.trHv && Math.abs(CUR.trHv.last-CUR.trHv.first)<150) hints.push(tr(`memory given to the hypervisor is stable (${go(CUR.trHv.last)}), so it is not the hypervisor`,`la mémoire cédée à l'hyperviseur est stable (${go(CUR.trHv.last)}), ce n'est donc pas lui`));
       if(dwm&&dwm[1]>=500) hints.push(tr(`dwm.exe, which draws the screen through the graphics driver, uses ${mo(dwm[1])} (normal: 100 to 300 MB)`,`dwm.exe, qui dessine l'écran via le pilote graphique, utilise ${mo(dwm[1])} (normal : 100 à 300 Mo)`));
@@ -1032,6 +1072,15 @@ function buildVerdict(){
     else if(D.advOn && top.perDay>=200) V.next.unshift(tr(`Nothing to do yet: MemWatch will record the allocations of ${tagLabel(top.n)} with their call stacks for 15 minutes (2 h after it starts, then once a day) and name the driver here.`,`Rien à faire pour l'instant : MemWatch va enregistrer les allocations de ${tagLabel(top.n)} avec leurs piles d'appels pendant 15 minutes (2 h après son démarrage, puis une fois par jour) et nommera le pilote ici.`));
     else if(!D.advOn) V.next.unshift(tr('Turn on advanced measurements (right-click the icon): MemWatch will then record the call stacks of this tag and name the driver.',"Activer les mesures avancées (clic droit sur l'icône) : MemWatch enregistrera alors les piles d'appels de ce tag et nommera le pilote."));
     }
+  if(CORR && total>=300){
+    const c=CORR.strong[0];
+    if(c) { V.lines.push(tr(`Correlation over ${CORR.hours} hours: the leak advances by ${sgn(c.mi,mo)}/h while ${c.k.startsWith('p:')?c.lbl+' runs':c.lbl}, against ${sgn(c.mo,mo)}/h otherwise (${c.ni} h vs ${c.no} h).`,
+                                   `Corrélation sur ${CORR.hours} heures : la fuite avance de ${sgn(c.mi,mo)}/h quand ${c.k.startsWith('p:')?c.lbl+' tourne':c.lbl}, contre ${sgn(c.mo,mo)}/h sinon (${c.ni} h contre ${c.no} h).`));
+            V.next.unshift(c.k.startsWith('p:')? tr(`Leave ${c.lbl} closed for a day and compare: it, or the driver it uses, triggers the leak.`,`Laisser ${c.lbl} fermé pendant une journée et comparer : lui, ou le pilote qu'il utilise, déclenche la fuite.`)
+                                               : tr(`Spend a day without “${c.lbl}” and compare.`,`Passer une journée sans « ${c.lbl} » et comparer.`)); }
+    else V.lines.push(tr(`Correlation over ${CORR.hours} hours: the leak advances at the same pace (${sgn(CORR.overall,mo)}/h on average) whatever programs run or screens are plugged in. It does not depend on a program: a driver leaks on its own, all the time.`,
+                         `Corrélation sur ${CORR.hours} heures : la fuite avance au même rythme (${sgn(CORR.overall,mo)}/h en moyenne) quels que soient les programmes ouverts ou les écrans branchés. Elle ne dépend pas d'un programme : un pilote fuit tout seul, en continu.`));
+  }
   if(headLine) V.lines.unshift(headLine);
   if(perDay>=150) V.next.push(tr('Meanwhile, a restart gives the memory back.','En attendant, un redémarrage rend la mémoire.'));
   V.next=V.next.slice(0,3);
@@ -1322,6 +1371,13 @@ function buildMarkdown(){
       if((PTR.procs||[]).length) L.push('',tr('Processes that triggered the allocations not given back: ','Processus à l\'origine des allocations non rendues : ')+PTR.procs.map(p=>`${p.m} (${mo(p.kb/1024)})`).join(', '));
       L.push('');
     }
+  }
+  if(CORR){
+    L.push(tr(`## Leak pace by situation (${CORR.hours} hours of the current kernel session)`,`## Rythme de la fuite selon la situation (${CORR.hours} heures de la session noyau en cours)`),'');
+    L.push(tr(`Average: ${sgn(CORR.overall,mo)}/h. A factor is linked to the leak when t ≥ 3.`,`Moyenne : ${sgn(CORR.overall,mo)}/h. Un facteur est lié à la fuite quand t ≥ 3.`),'');
+    L.push('| '+tr('Factor','Facteur')+' | '+tr('Pace when present','Rythme si présent')+' | '+tr('Pace otherwise','Rythme sinon')+' | '+tr('Hours','Heures')+' | t |','|---|---|---|---|---|');
+    CORR.rows.slice(0,8).forEach(r=>L.push(`| ${r.lbl} | ${sgn(r.mi,mo)}/h | ${sgn(r.mo,mo)}/h | ${r.ni} / ${r.no} | ${nf1.format(r.t)} |`));
+    L.push('');
   }
   if(GPUG){
     L.push(tr(`## Graphics memory (shared GPU memory, current kernel session)`,`## Mémoire graphique (mémoire GPU partagée, session noyau en cours)`),'');

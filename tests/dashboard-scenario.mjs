@@ -30,26 +30,30 @@ function run(opts) {
     const t = new Date(start.getTime() + i * 60e3);
     const h = i / 60;
     const appsOpen = (h % 24) > 2 && (h % 24) < 14;               // programs opened during the day
-    const leak = 1500 * h / 24 + stepAt(t);                       // continuous 1.5 GB/day + steps
+    const leak = opts.ben ? 2700 * h / 24 : 1500 * h / 24 + stepAt(t); // continuous leak (+ steps at wake-ups)
     const na = 3800 + leak + (appsOpen ? 900 : 0) + rnd() * 120;
     const priv = (appsOpen ? 9000 : 2500) + rnd() * 300;
     const np = 650 + 130 * h / 24 + rnd() * 5, pp = 900 + 300 * h / 24 + rnd() * 10;
     const used = priv + na + np + pp + 400 + 300 + 200 + 700 + 100;
     min.push({ t: ts(t), bt, tot: 31948, used, avail: 31948 - used, com: used * 1.4, lim: 72900, pp, ppv: pp + 50, np, drv: 80, code: 20,
       fc: 400, mod: 200, sb: 9000, free: 31948 - used - 9000, priv, pcom: priv * 1.3, na, h: 150000 + i * 30, n: 280, mc: 700, vbs: 110, hv: 900 + h * 2,
-      p: [['svchost', 240, 450, 81, 27000], ['Memory Compression', 700, 5, 1, 0], ['explorer', 160, 500, 1, 11000 + i]], tp: [] });
+      p: [['svchost', 240, 450, 81, 27000], ['Memory Compression', 700, 5, 1, 0], ['explorer', 160, 500, 1, 11000 + i]].concat(opts.ben ? [['dwm', 999, 2400, 1, 3172], ['vivaldi', 500 + 140 * h, 900 + 200 * h, 50, 20000]] : []), tp: [],
+      gpu: [['AMD Radeon(TM) Graphics', 600 + (opts.gpuLeak ? 2500 * h / 24 : 0) + rnd() * 30, 0], ['NVIDIA GeForce RTX 4060 Laptop GPU', 150, 1200]],
+      gp: [['dwm', 400 + (opts.gpuLeak ? 2500 * h / 24 : 0), 300], ['vivaldi', 250, 100]],
+      gsh: 750 + (opts.gpuLeak ? 2500 * h / 24 : 0) + rnd() * 30, gde: 1200 });
   }
   // pool tags every 15 minutes: "NvXx" grows (graphics), "Ntff" stays flat
   const ptl = [];
   for (let i = 0; i < minutes; i += 15) {
     const t = new Date(start.getTime() + i * 60e3); const h = i / 60;
-    const grow = opts.fm ? ['FMfn', 0, 100000 + 1400 * 1024 * h / 24, 0, 1000 + i] : ['NvXx', 80000 + 120 * 1024 * h / 24, 0, 1000 + i, 0];
+    const grow = opts.ben ? ['Proc', 30000 + 15 * 1024 * h / 24, 0, 1000 + i, 0] : opts.fm ? ['FMfn', 0, 100000 + 1400 * 1024 * h / 24, 0, 1000 + i] : ['NvXx', 80000 + 120 * 1024 * h / 24, 0, 1000 + i, 0];
     ptl.push({ t: ts(t), bt, np: 700, pp: 900, tags: [grow, ['Ntff', 0, 150000, 0, 3000], ['File', 20000, 0, 500, 0], ['smNp', 0, 50000 + (i % 120) * 900, 0, 10]] });
   }
   // advanced measurements every 15 minutes from hour 2: page tables grow
   const pg = [];
   for (let i = 120; i < minutes; i += 15) {
     const t = new Date(start.getTime() + i * 60e3); const h = i / 60;
+    if (opts.ben) { pg.push({ t: ts(t), bt, priv: 9000 + 2000 * h / 24, file: 2000, pfm: 300, pt: 350 + 200 * h / 24, pp: 700, np: 900, pte: 540, sess: 0, meta: 300, awe: 0, lock: 400, kstk: 100, other: 300 + 2200 * h / 24, zero: 100, free: 2000, sb: 5000, mod: 90, bad: 0, tot: 31948, sec: 2.1 }); continue; }
     pg.push({ t: ts(t), bt, priv: 5000, file: 1500, pfm: 800, pt: 300 + 900 * h / 24, pp: 900, np: 700, pte: 50, sess: 20, meta: 300, awe: 0, lock: 200, kstk: 60, other: 4000 + 600 * h / 24, zero: 100, free: 4000, sb: 9000, mod: 200, bad: 0, tot: 31948, sec: 2.1 });
   }
   const last = min[min.length - 1];
@@ -89,7 +93,8 @@ function run(opts) {
     'Répartition page par page', 'Les tables de pages grossissent',
     'fait un palier à chaque sortie de veille',
     'Composants à vérifier en premier', '★ tag en croissance',
-    'id="verdict" class=""', 'Fuite de mémoire noyau dans nvlddmkm.sys (NVIDIA Corporation)', '## Verdict',
+    'id="verdict" class=""', 'Les tables de pages grossissent : suspect n° 1, le pilote graphique', 'Les tags du pool n\'en expliquent que', '## Verdict',
+    'la mémoire fait un palier à chaque sortie de veille', '# Annexe : mesures et analyses détaillées', 'Détails de l\'analyse (',
     'R² = ',
     '## État actuel (dernier relevé', '## Tags du pool (session noyau en cours', '## Répartition page par page',
   ];
@@ -110,6 +115,13 @@ run({ name: 'file-system filter leak with call-stack proof, 40 h, English', hour
   expect: ['wdfilter.sys is leaking kernel memory', 'Proof: MemWatch recorded the allocations', '91%', 'Microsoft Defender Antivirus', 'Update Defender',
     '## Call-stack trace of “FMfn”', '| wdfilter.sys — Microsoft antimalware file system filter driver |', 'MsMpEng'],
   reject: ['<li>Nothing to do yet'] });
+run({ name: 'Ben 12/12: leak in “other active”, pools flat, French', hours: 40, lang: 'fr', ben: true,
+  expect: ['Un pilote prend de la RAM directement, hors des pools : suspect n° 1, le pilote graphique', 'dwm.exe, qui dessine l\'écran via le pilote graphique, utilise 999 Mo',
+    'puce graphique intégrée (AMD Radeon(TM) Graphics)', 'mode « GPU dédié »', 'La mémoire GPU partagée déclarée par les pilotes reste à', 'À part : vivaldi a pris', 'Maj+Échap',
+    '## Mémoire graphique'],
+  reject: ['<h3>Fuite de mémoire noyau, très probablement un programme', '<li>Rien à faire pour l\'instant'] });
+run({ name: 'graphics driver keeps shared GPU memory, English', hours: 40, lang: 'en', ben: true, gpuLeak: true,
+  expect: ['The AMD Radeon(TM) Graphics graphics driver keeps more and more RAM', 'Shared GPU memory (RAM kept for the graphics chip)', 'Biggest user right now: dwm', 'dedicated GPU'] });
 run({ name: 'young session, 19 h, English, data from 1.0', hours: 19, lang: 'en', legacy: true,
   expect: ['“Unattributed” memory keeps growing', 'Less than 24 h of readings', 'Still collecting', 'Turn on <b>advanced measurements</b>', 'PoolMon', '## Current state (last reading'],
   reject: ['>Critical<', 'Confidence: high'] });

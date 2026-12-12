@@ -114,6 +114,8 @@ namespace MemWatch
                 o["countersNonPagedMB"] = Math.Round(s["np"]);
                 o["countersPagedMB"] = Math.Round(s["ppv"]);
                 o["compressedMB"] = Math.Round(s["mc"]);
+                o["gpuSharedMB"] = Math.Round(s["gsh"]);
+                o["gpuAdapters"] = s.GpuJson;
             }
             catch (Exception ex) { o["counters"] = ex.Message; }
             try

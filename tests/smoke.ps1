@@ -62,7 +62,8 @@ $probe = Join-Path $root 'probe-admin.json'
 $code = Invoke-MemWatch $Exe @('--probe', $probe)
 if ($code -ne 0 -or -not (Test-Path $probe)) { Fail "--probe exited with $code" }
 $p = Get-Content $probe -Raw | ConvertFrom-Json
-Write-Host ('    elevated={0} poolTags={1} ({2} tags) pageUse={3} hypervisorMB={4} compressedMB={5}' -f $p.elevated, $p.poolTags, $p.poolTagCount, $p.pageUse, $p.hypervisorMB, $p.compressedMB)
+Write-Host ('    elevated={0} poolTags={1} ({2} tags) pageUse={3} hypervisorMB={4} compressedMB={5} gpuSharedMB={6} gpu={7}' -f $p.elevated, $p.poolTags, $p.poolTagCount, $p.pageUse, $p.hypervisorMB, $p.compressedMB, $p.gpuSharedMB, $p.gpuAdapters)
+if ($null -eq $p.gpuSharedMB) { Fail "GPU memory reading missing: $($p.counters)" }
 if ($p.poolTags -ne 'ok') { Fail "pool tags: $($p.poolTags)" }
 if ($p.elevated) {
     if ($p.pageUse -ne 'ok') { Fail "page-by-page breakdown: $($p.pageUse)" }

@@ -56,6 +56,7 @@ tr.sel td{background:#4e8ff714}
 .sev.crit{background:var(--crit)} .sev.warn{background:var(--warn)} .sev.info{background:var(--info)} .sev.ok{background:var(--ok)}
 .scroll{max-height:560px;overflow:auto}
 .hidden{display:none!important}
+.findwrap>summary{cursor:pointer;color:var(--mut);margin:4px 0 12px;font-size:13px} .find.verdict .also{margin-top:10px;font-size:13px;color:var(--mut)}
 label.ck{font-size:12px;color:var(--mut);margin-right:12px;white-space:nowrap;cursor:pointer}
 .note{font-size:12px;color:var(--mut)}
 .empty{padding:40px;text-align:center;color:var(--mut)}
@@ -88,7 +89,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12px}
 
   <section data-tab="analyse">
     <div id="verdict" class="hidden"></div>
-    <div id="findings"></div>
+    <details id="findWrap" class="findwrap"><summary id="findSum"></summary><div id="findings"></div></details>
     <div class="panel">
       <h2 data-i18n="sessTitle"></h2>
       <p class="note" data-i18n="sessNote"></p>
@@ -578,6 +579,7 @@ function rankSuspects(){
   return out.sort((a,b)=>b.score-a.score);
 }
 
+let PROG_GROWERS=[];
 function analyze(){
   const F=[];
   const add=(sev,title,o)=>F.push(Object.assign({sev,title,evidence:[],recs:[],conf:''},o));
@@ -760,6 +762,7 @@ function analyze(){
         if(rh && rh.b>0 && rh.r2>=0.7 && rh.b*rh.spanH>=5000) handleLeaks.push({n,g:rh.b*rh.spanH,cur:sub[sub.length-1].pm[n][4]});
       }
       growers.sort((a,b)=>b.g-a.g); handleLeaks.sort((a,b)=>b.g-a.g);
+      PROG_GROWERS=growers;
       if(growers.length){
         leakSignals.push('proc');
         add(growers[0].g>=1500?'warn':'info',tr('Some programs grow steadily','Des programmes grossissent régulièrement'),{conf:growers[0].r2>0.8?CONF.high:CONF.medium,
@@ -887,29 +890,73 @@ function analyze(){
 const FINDINGS = analyze();
 
 /* ======================================================================= verdict: one answer, at the top */
+/* Graphics memory (“Shared GPU memory” in Task Manager) over the current kernel session. */
+function gpuGrowth(){
+  if(!CUR) return null;
+  const pts=CUR.warm.filter(s=>s.gsh!=null && s.gsh>=0 && Array.isArray(s.gpu));
+  if(pts.length<10 || !pts.some(s=>s.gsh>0)) return null;
+  const t=envTrend(pts,s=>s.gsh); if(!t) return null;
+  const a=pts[0], b=pts[pts.length-1], by=(s,n)=>((s.gpu||[]).find(x=>x[0]===n)||[n,0,0]);
+  const adapters=(b.gpu||[]).map(x=>({n:x[0],cur:x[1],g:x[1]-by(a,x[0])[1],ded:x[2]})).sort((x,y)=>y.g-x.g);
+  return {t,g:t.last-t.first,cur:b.gsh,adapters,procs:(b.gp||[]),spanH:(b.ts-a.ts)/H};
+}
+const GPUG = gpuGrowth();
+const INTEGRATED_GPU=/(Radeon\(TM\)|Radeon Graphics|Radeon \d{3}M|Vega|Intel|UHD|Iris|Arc\(TM\) Graphics|Adreno)/i;
+const gpuVendor = n => /amd|radeon/i.test(n)? 'AMD' : /nvidia|geforce|rtx|gtx/i.test(n)? 'NVIDIA' : /intel|iris|uhd|arc/i.test(n)? 'Intel' : '';
+function gpuAdvice(name){
+  const v=gpuVendor(name||'');
+  return tr(`Update the ${name||'graphics'} driver${v?` (from the PC maker's support site, or ${v}'s)`:''}, restart and check here that the growth stops.`,
+            `Mettre à jour le pilote ${name||'graphique'}${v?` (site d'assistance du fabricant du PC, ou celui d'${v==='AMD'||v==='Intel'?'':'e '}${v})`:''}, redémarrer et vérifier ici que la croissance s'arrête.`.replace("d'e ","de "));
+}
+const MUX_TIP=tr('Decisive test on a laptop with two graphics chips: switch to “dedicated GPU” mode for a day (Lenovo Vantage, Armoury Crate, MSI Center… or the BIOS; a restart is needed). The integrated chip is then off: if the growth stops, it was its driver.',
+                 "Test décisif sur un portable à deux puces graphiques : passer en mode « GPU dédié » pendant une journée (Lenovo Vantage, Armoury Crate, MSI Center… ou le BIOS ; redémarrage nécessaire). La puce intégrée est alors coupée : si la croissance s'arrête, c'était son pilote.");
+
 function buildVerdict(){
   if(!LAST) return null;
   const bad=FINDINGS.filter(f=>f.sev==='crit'||f.sev==='warn');
   const sev= FINDINGS.some(f=>f.sev==='crit')? 'crit' : bad.length? 'warn' : 'ok';
-  const V={sev,title:'',lines:[],next:[]};
-  if(sev==='ok'){
-    V.title=tr('No memory leak detected','Aucune fuite de mémoire détectée');
-    V.lines.push(tr(`Memory used: ${go(LAST.used)} of ${go(LAST.tot)}. Nothing grows abnormally over the analysed period.`,`Mémoire utilisée : ${go(LAST.used)} sur ${go(LAST.tot)}. Rien ne grossit anormalement sur la période analysée.`));
+  const V={sev,title:'',lines:[],next:[],also:[]};
+  // Programs that leak on their own (browsers…): said apart, in one line each.
+  PROG_GROWERS.filter(x=>x.g>=800).slice(0,2).forEach(x=>V.also.push(tr(`${x.n} grew by ${mo(x.g)} in 24 h (${mo(x.cur)} now): a leak inside this program, not in Windows.${/vivaldi|chrome|brave|msedge|opera|firefox/i.test(x.n)?' Shift+Esc in the browser shows the tab or extension at fault.':' Restarting it frees the memory.'}`,
+    `${x.n} a pris ${mo(x.g)} en 24 h (${mo(x.cur)} actuellement) : une fuite dans ce programme, pas dans Windows.${/vivaldi|chrome|brave|msedge|opera|firefox/i.test(x.n)?' Maj+Échap dans le navigateur montre l\'onglet ou l\'extension en cause.':' Le relancer libère la mémoire.'}`)));
+  if(sev==='ok' || !CUR){
+    V.title= sev==='ok'? tr('No memory leak detected','Aucune fuite de mémoire détectée') : bad[0].title;
+    V.lines.push(tr(`Memory used: ${go(LAST.used)} of ${go(LAST.tot)}.`,`Mémoire utilisée : ${go(LAST.used)} sur ${go(LAST.tot)}.`)+(sev==='ok'?tr(' Nothing grows abnormally over the analysed period.',' Rien ne grossit anormalement sur la période analysée.'):''));
     return V;
   }
   const sig=FINDINGS.signals||[];
   const g=growingTags(30), top=g[0];
-  const trNa= CUR&&CUR.trNa&&CUR.wSpanH>=6? CUR.trNa : null;
-  const rate= top&&top.perDay>0? top.perDay : trNa? trNa.b*24 : 0;
-  if(rate>0){
-    const left=TOT*0.9-LAST.used, days=left/rate;
-    V.lines.push(tr(`Pace: ${sgn(rate,mo)} per day${left>0&&days<60?`; at this pace the PC reaches 90 % of its memory in about ${days<2?fmtDur(days*DAY):Math.round(days)+' days'} without a restart`:''}.`,
-                    `Rythme : ${sgn(rate,mo)} par jour${left>0&&days<60?` ; à ce rythme le PC atteint 90 % de sa mémoire dans environ ${days<2?fmtDur(days*DAY):Math.round(days)+' jours'} sans redémarrage`:''}.`));
+  const trNa= CUR.trNa&&CUR.wSpanH>=6? CUR.trNa : null;
+  const naGrow= trNa? Math.max(0,trNa.last-trNa.first) : 0;
+  const poolGrow= (CUR.trPp&&CUR.trPp.r2>=0.4? Math.max(0,CUR.trPp.last-CUR.trPp.first):0) + (CUR.trNp&&CUR.trNp.r2>=0.4? Math.max(0,CUR.trNp.last-CUR.trNp.first):0);
+  const spanH= trNa? trNa.spanH : CUR.wSpanH;
+  const total=naGrow+poolGrow, perDay= spanH>0? total/spanH*24 : 0;
+  let headLine=null;
+  if(perDay>=150){
+    const left=TOT*0.9-LAST.used, days=left/perDay;
+    headLine=(tr(`Kernel memory leaking: ${sgn(total,go)} in ${fmtDur(spanH*H)} since the last restart (${sgn(perDay,mo)} per day)${left>0&&days<60?`; the PC reaches 90 % of its memory in about ${days<2?fmtDur(days*DAY):Math.round(days)+' days'}`:''}.`,
+                    `Fuite de mémoire noyau : ${sgn(total,go)} en ${fmtDur(spanH*H)} depuis le dernier redémarrage (${sgn(perDay,mo)} par jour)${left>0&&days<60?` ; le PC atteint 90 % de sa mémoire dans environ ${days<2?fmtDur(days*DAY):Math.round(days)+' jours'}`:''}.`));
   }
-  const filters=thirdPartyFilters();
-  const br= top? tagBroker(top.n) : null;
-  const proof= top? traceProof(top.n) : null;
-  if(top && proof){
+  const share = x => total>0? pc(Math.min(1,x/total)) : '';
+  const tagExplains = top && top.g >= Math.max(150, 0.3*Math.max(poolGrow, total));
+  const KERNEL_PAGES=['other','pt','lock','kstk','pfm','meta'];
+  const pageTop = PGG? PGG.rows.filter(r=>KERNEL_PAGES.includes(r.k) && r.g>=300).sort((x,y)=>y.g-x.g)[0] : null;
+  const gpuTop = GPUG && GPUG.adapters[0] && GPUG.g>=300? GPUG.adapters[0] : null;
+  const dwm=(LAST.p||[]).find(x=>/^dwm$/i.test(x[0]));
+  const filters=thirdPartyFilters(), br= top? tagBroker(top.n) : null, proof= top? traceProof(top.n) : null;
+  const integrated=(GPUG? GPUG.adapters.map(a=>a.n) : (SYS.gpus||[]).map(x=>Array.isArray(x)?x[0]:x)).find(n=>INTEGRATED_GPU.test(n||''));
+
+  if(total<150 && !tagExplains && !bad.length){ V.title=tr('No memory leak detected','Aucune fuite de mémoire détectée'); return V; }
+
+  if(gpuTop && GPUG.g>=0.3*Math.max(naGrow,1)){
+    V.title=tr(`The ${gpuTop.n} graphics driver keeps more and more RAM`,`Le pilote graphique ${gpuTop.n} garde de plus en plus de RAM`);
+    V.lines.unshift(tr(`Shared GPU memory (RAM kept for the graphics chip): ${go(GPUG.t.first)} → ${go(GPUG.t.last)}, ${sgn(GPUG.g,go)}, i.e. ${share(GPUG.g)} of the leak.`,
+                       `Mémoire GPU partagée (RAM gardée pour la puce graphique) : ${go(GPUG.t.first)} → ${go(GPUG.t.last)}, soit ${sgn(GPUG.g,go)}, ${share(GPUG.g)} de la fuite.`));
+    const p=GPUG.procs[0]; if(p&&p[1]>=500) V.lines.push(tr(`Biggest user right now: ${p[0]} (${mo(p[1])}).`,`Plus gros utilisateur actuellement : ${p[0]} (${mo(p[1])}).`));
+    V.next.push(gpuAdvice(gpuTop.n));
+    if(INTEGRATED_GPU.test(gpuTop.n)) V.next.push(MUX_TIP);
+  } else if(tagExplains){
+    if(proof){
     const o=proof.o, who=moduleName(o);
     V.title=tr(`${o.m} is leaking kernel memory (tag ${tagLabel(top.n)})`,`${o.m} fait fuir la mémoire noyau (tag ${tagLabel(top.n)})`);
     V.lines.unshift(tr(`The ${top.nonPaged?'non-paged':'paged'} pool tag ${tagLabel(top.n)} grew by ${mo(top.g)} in ${fmtDur(top.spanH*H)} (now ${mo(top.cur)}).`,`Le tag ${tagLabel(top.n)} du pool ${top.nonPaged?'non paginé':'paginé'} a pris ${mo(top.g)} en ${fmtDur(top.spanH*H)} (${mo(top.cur)} actuellement).`));
@@ -946,11 +993,32 @@ function buildVerdict(){
     V.lines.unshift(tr(`The pool tag ${tagLabel(top.n)} grew by ${mo(top.g)} in ${fmtDur(top.spanH*H)} (now ${mo(top.cur)})${tagInfo(top.n)?': '+tagInfo(top.n):''}.`,`Le tag ${tagLabel(top.n)} a pris ${mo(top.g)} en ${fmtDur(top.spanH*H)} (${mo(top.cur)} actuellement)${tagInfo(top.n)?' : '+tagInfo(top.n):''}.`));
     V.next.push(own? tr(`Update or uninstall the software that installed ${f[0][0]}, restart and check that the tag stops growing.`,`Mettre à jour ou désinstaller le logiciel qui a installé ${f[0][0]}, redémarrer et vérifier que le tag ne grossit plus.`)
       : tr('Export the data for Claude: the export holds the full driver list to look for this tag.',"Exporter les données pour Claude : l'export contient la liste complète des pilotes pour chercher ce tag."));
-  } else if(PGG && PGG.rows[0] && PGG.rows[0].g>=300 && PG_HYP[PGG.rows[0].k]){
-    const r=PGG.rows[0];
-    V.title=tr(`Kernel memory leak: ${r.l.toLowerCase()} keep growing`,`Fuite de mémoire noyau : ${r.l.toLowerCase()} en hausse continue`);
-    V.lines.unshift(tr(`${r.l}: ${sgn(r.g,mo)} in ${fmtDur(PGG.spanH*H)}. `,`${r.l} : ${sgn(r.g,mo)} en ${fmtDur(PGG.spanH*H)}. `)+PG_HYP[r.k]);
-  } else if(sig.includes('na')||sig.includes('np')||sig.includes('hist')){
+  }
+  } else if(pageTop){
+    const r=pageTop;
+    V.lines.unshift(tr(`${r.l}: ${sgn(r.g,go)} in ${fmtDur(PGG.spanH*H)}, i.e. ${share(r.g)} of the leak. Pool tags explain ${top?mo(top.g):'nothing'}: they are not the cause.`,
+                       `${r.l} : ${sgn(r.g,go)} en ${fmtDur(PGG.spanH*H)}, soit ${share(r.g)} de la fuite. Les tags du pool n'en expliquent que ${top?mo(top.g):'0 Mo'} : ils ne sont pas en cause.`));
+    if(r.k==='other'||r.k==='lock'||r.k==='pt'||r.k==='pfm'){
+      V.title= r.k==='pt'? tr('Page tables keep growing: first suspect, the graphics driver','Les tables de pages grossissent : suspect n° 1, le pilote graphique')
+        : tr('A driver takes RAM directly, outside the pools: first suspect, the graphics driver','Un pilote prend de la RAM directement, hors des pools : suspect n° 1, le pilote graphique');
+      V.lines.push(PG_HYP[r.k]||'');
+      const hints=[];
+      if(r.k==='other' && CUR.trHv && Math.abs(CUR.trHv.last-CUR.trHv.first)<150) hints.push(tr(`memory given to the hypervisor is stable (${go(CUR.trHv.last)}), so it is not the hypervisor`,`la mémoire cédée à l'hyperviseur est stable (${go(CUR.trHv.last)}), ce n'est donc pas lui`));
+      if(dwm&&dwm[1]>=500) hints.push(tr(`dwm.exe, which draws the screen through the graphics driver, uses ${mo(dwm[1])} (normal: 100 to 300 MB)`,`dwm.exe, qui dessine l'écran via le pilote graphique, utilise ${mo(dwm[1])} (normal : 100 à 300 Mo)`));
+      const dx=g.find(x=>/^Dx/.test(x.n)); if(dx) hints.push(tr(`the DirectX tag ${tagLabel(dx.n)} grows too (${sgn(dx.g,mo)})`,`le tag DirectX ${tagLabel(dx.n)} grossit aussi (${sgn(dx.g,mo)})`));
+      const step=STEPS? STEPS.fams.filter(x=>x.sig&&(x.f.k==='wake'||x.f.k==='display')).sort((a,b)=>b.sum-a.sum)[0] : null;
+      if(step) hints.push(tr(`memory steps up at each ${step.f.l} (${sgn(step.sum,mo)} in all)`,`la mémoire fait un palier à chaque ${step.f.l} (${sgn(step.sum,mo)} au total)`));
+      if(integrated) hints.push(tr(`this PC has an integrated graphics chip (${integrated}) that lives on the RAM`,`ce PC a une puce graphique intégrée (${integrated}) qui vit sur la RAM`));
+      if(hints.length) V.lines.push(tr('Clues: ','Indices : ')+hints.join(tr('; ',' ; '))+'.');
+      if(GPUG) V.lines.push(tr(`Shared GPU memory declared by the drivers stays at ${go(GPUG.cur)} (${sgn(GPUG.g,mo)}): this does not clear the graphics driver, which can take RAM without declaring it, but it is not proof against it either.`,
+                               `La mémoire GPU partagée déclarée par les pilotes reste à ${go(GPUG.cur)} (${sgn(GPUG.g,mo)}) : ça n'innocente pas le pilote graphique, qui peut prendre de la RAM sans la déclarer, mais ça ne le prouve pas non plus.`));
+      V.next.push(gpuAdvice(integrated||''));
+      if(integrated) V.next.push(MUX_TIP);
+    } else {
+      V.title=tr(`Kernel memory leak: ${r.l.toLowerCase()} keep growing`,`Fuite de mémoire noyau : ${r.l.toLowerCase()} en hausse continue`);
+      if(PG_HYP[r.k]) V.lines.push(PG_HYP[r.k]);
+    }
+  } else if(sig.includes('na')||sig.includes('np')||sig.includes('hist')||total>=300){
     V.title=tr('Kernel memory leak, cause not yet identified','Fuite de mémoire noyau, cause pas encore identifiée');
     V.lines.unshift(tr('Memory that belongs to no program keeps growing, but neither pool tags nor the page-by-page breakdown point at a driver yet.',"De la mémoire qui n'appartient à aucun programme grossit en continu, mais ni les tags du pool ni la répartition page par page ne désignent encore de pilote."));
     V.next.push(D.advOn? tr('Leave MemWatch running a few more hours: the breakdown sharpens with time.','Laisser tourner MemWatch quelques heures de plus : la répartition s\'affine avec le temps.')
@@ -959,12 +1027,14 @@ function buildVerdict(){
     V.title=bad[0].title;
     if(bad[0].hyp) V.lines.unshift(bad[0].hyp);
   }
-  if(top && !proof){
+  if(tagExplains && !proof){
     if(PTR && PTR.tag===top.n && PTR.err) V.lines.push(tr(`The automatic trace of this tag failed (${PTR.err}): it will be retried tomorrow.`,`La trace automatique de ce tag a échoué (${PTR.err}) : elle sera retentée demain.`));
-    else if(D.advOn) V.next.unshift(tr(`Nothing to do yet: MemWatch will record the allocations of ${tagLabel(top.n)} with their call stacks for 15 minutes (2 h after it starts, then once a day) and name the driver here.`,`Rien à faire pour l'instant : MemWatch va enregistrer les allocations de ${tagLabel(top.n)} avec leurs piles d'appels pendant 15 minutes (2 h après son démarrage, puis une fois par jour) et nommera le pilote ici.`));
-    else V.next.unshift(tr('Turn on advanced measurements (right-click the icon): MemWatch will then record the call stacks of this tag and name the driver.',"Activer les mesures avancées (clic droit sur l'icône) : MemWatch enregistrera alors les piles d'appels de ce tag et nommera le pilote."));
-  }
-  if(rate>0) V.next.push(tr('A restart gives the memory back until the cause is fixed.','Un redémarrage rend la mémoire en attendant que la cause soit corrigée.'));
+    else if(D.advOn && top.perDay>=200) V.next.unshift(tr(`Nothing to do yet: MemWatch will record the allocations of ${tagLabel(top.n)} with their call stacks for 15 minutes (2 h after it starts, then once a day) and name the driver here.`,`Rien à faire pour l'instant : MemWatch va enregistrer les allocations de ${tagLabel(top.n)} avec leurs piles d'appels pendant 15 minutes (2 h après son démarrage, puis une fois par jour) et nommera le pilote ici.`));
+    else if(!D.advOn) V.next.unshift(tr('Turn on advanced measurements (right-click the icon): MemWatch will then record the call stacks of this tag and name the driver.',"Activer les mesures avancées (clic droit sur l'icône) : MemWatch enregistrera alors les piles d'appels de ce tag et nommera le pilote."));
+    }
+  if(headLine) V.lines.unshift(headLine);
+  if(perDay>=150) V.next.push(tr('Meanwhile, a restart gives the memory back.','En attendant, un redémarrage rend la mémoire.'));
+  V.next=V.next.slice(0,3);
   return V;
 }
 const VERDICT = buildVerdict();
@@ -989,7 +1059,9 @@ function renderHeader(){
 const LBL={conf:tr('Confidence: ','Confiance : '),hyp:tr('Hypothesis','Hypothèse'),ev:tr('What the data shows','Ce que montrent les données'),rec:tr('Recommendations','Recommandations')};
 function renderFindings(){
   const V=VERDICT, vd=document.getElementById('verdict');
-  if(V){ vd.innerHTML=`<div class="find verdict ${V.sev}"><div class="lbl">${tr('Verdict','Verdict')}</div><h3>${esc(V.title)}</h3>${V.lines.map(l=>`<p>${esc(l)}</p>`).join('')}${V.next.length?`<div class="lbl">${tr('What to do','Que faire')}</div><ol>${V.next.map(n=>`<li>${esc(n)}</li>`).join('')}</ol>`:''}</div>`; vd.classList.remove('hidden'); }
+  if(V){ vd.innerHTML=`<div class="find verdict ${V.sev}"><div class="lbl">${tr('Verdict','Verdict')}</div><h3>${esc(V.title)}</h3>${V.lines.map(l=>`<p>${esc(l)}</p>`).join('')}${V.next.length?`<div class="lbl">${tr('What to do','Que faire')}</div><ol>${V.next.map(n=>`<li>${esc(n)}</li>`).join('')}</ol>`:''}${V.also.length?`<div class="also">${V.also.map(a=>`<p>${tr('Also: ','À part : ')}${esc(a)}</p>`).join('')}</div>`:''}</div>`; vd.classList.remove('hidden'); }
+  document.getElementById('findSum').textContent= V? tr(`Details of the analysis (${FINDINGS.length} points), for the curious`,`Détails de l'analyse (${FINDINGS.length} points), pour les curieux`) : '';
+  if(!V) document.getElementById('findWrap').open=true;
   document.getElementById('findings').innerHTML=FINDINGS.map(f=>`<div class="find ${f.sev}">
     <h3><span class="sev ${f.sev}">${sevLabel[f.sev]}</span>${esc(f.title)}</h3>
     ${f.conf?`<div class="meta">${LBL.conf}${esc(f.conf)}</div>`:''}
@@ -1215,6 +1287,8 @@ function buildMarkdown(){
     L.push('## Verdict','',`**${VERDICT.title}**`,'');
     VERDICT.lines.forEach(l=>L.push(l,''));
     if(VERDICT.next.length){ L.push(tr('What to do:','Que faire :'),''); VERDICT.next.forEach((n,i)=>L.push(`${i+1}. ${n}`)); L.push(''); }
+    VERDICT.also.forEach(a=>L.push(tr('Also: ','À part : ')+a,''));
+    L.push('---','',tr('# Appendix: measurements and detailed analyses','# Annexe : mesures et analyses détaillées'),'',tr('_Everything below is for checking the verdict; there is nothing more to do._','_Tout ce qui suit sert à vérifier le verdict ; il n\'y a rien de plus à faire._'),'');
   }
   if(LAST){
     L.push(tr(`## Current state (last reading ${fmtDT(LAST.ts)})`,`## État actuel (dernier relevé ${fmtDT(LAST.ts)})`),'');
@@ -1248,6 +1322,13 @@ function buildMarkdown(){
       if((PTR.procs||[]).length) L.push('',tr('Processes that triggered the allocations not given back: ','Processus à l\'origine des allocations non rendues : ')+PTR.procs.map(p=>`${p.m} (${mo(p.kb/1024)})`).join(', '));
       L.push('');
     }
+  }
+  if(GPUG){
+    L.push(tr(`## Graphics memory (shared GPU memory, current kernel session)`,`## Mémoire graphique (mémoire GPU partagée, session noyau en cours)`),'');
+    L.push(tr(`Total shared: ${go(GPUG.t.first)} → ${go(GPUG.t.last)} (${sgn(GPUG.g,mo)}).`,`Partagée au total : ${go(GPUG.t.first)} → ${go(GPUG.t.last)} (${sgn(GPUG.g,mo)}).`),'');
+    GPUG.adapters.forEach(a=>L.push(`- ${a.n} : ${tr('shared','partagée')} ${mo(a.cur)} (${sgn(a.g,mo)}), ${tr('dedicated','dédiée')} ${mo(a.ded)}`));
+    if(GPUG.procs.length) L.push('',tr('Biggest users: ','Plus gros utilisateurs : ')+GPUG.procs.slice(0,6).map(p=>`${p[0]} (${mo(p[1])})`).join(', '));
+    L.push('');
   }
   if(MF.length){
     L.push(tr('## File-system filters loaded','## Filtres de fichiers chargés'),'','| '+tr('Filter','Filtre')+' | Altitude | '+tr('File','Fichier')+' | '+tr('Publisher','Éditeur')+' | Version |','|---|---|---|---|---|');

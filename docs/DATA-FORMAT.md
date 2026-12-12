@@ -36,10 +36,13 @@ Memory values are in **MB**. Times are local, formatted `yyyy-MM-ddTHH:mm:ss`, a
 | `mc` | private working set of the compressed memory store (“Memory Compression”) — 1.1+ | Process |
 | `vbs` | private working set of virtualization-based security (“Secure System”, LsaIso) — 1.1+ | Process |
 | `hv` | memory deposited into the hypervisor by the root partition, `-1` when not readable — 1.1+ | Hyper-V Hypervisor Root Partition\Deposited Pages |
+| `gsh` / `gde` | shared / dedicated GPU memory of all graphics chips (RAM kept for the GPU / video memory) — 1.4+ | GPU Adapter Memory |
 | `na` | **unattributed** = `used − priv − mc − vbs − pp − np − drv − code − fc − mod` (≥ 0): page tables, shared and mapped memory, driver-locked memory, memory given to the hypervisor, kernel stacks | computed |
 | `h` / `n` | total handles / process count | |
 | `p` | `[name, private RAM, commit, instances, handles]` per process **name**: top 20 by private RAM + top 10 by commit | |
 | `tp` | `[name, PID, private RAM, commit, handles]`: top 10 individual processes by commit (minute readings only) | |
+| `gpu` | `[chip, shared MB, dedicated MB]` per graphics chip (minute readings only) — 1.4+ | GPU Adapter Memory + DXGI names |
+| `gp` | `[name, shared MB, dedicated MB]`: biggest GPU memory users (minute readings only) — 1.4+ | GPU Process Memory |
 | `mx` / `c` | `agg15` only: maximum `used` in the slot / number of readings averaged | |
 
 All counters come from the raw WMI performance classes (`Win32_PerfRawData_PerfOS_Memory`,

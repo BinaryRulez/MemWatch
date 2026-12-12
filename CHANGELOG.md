@@ -3,6 +3,22 @@
 All notable changes to MemWatch are listed here. To publish a release, add a section for the new version,
 set the same number in `version.txt` and push to `main`: CI builds, tests and publishes it.
 
+## [1.4.0] - 2026-12-12
+
+A short verdict that blames what really grows.
+
+- The verdict first measures the whole leak (unattributed memory + pools since the last restart) and only blames a
+  cause that explains a real share of it: a pool tag of 34 MB no longer “explains” a 6 GB leak. Otherwise it names
+  the kind of kernel memory that grows (page-by-page breakdown) with the clues that point at a driver.
+- **Graphics memory**: shared and dedicated GPU memory per graphics chip and per program (what Task Manager shows),
+  read every minute without admin rights. A graphics driver that keeps more and more RAM is named with its share of
+  the leak; when the declared GPU memory stays flat, the verdict says so.
+- “Other active” growth (pages a driver takes directly): clues from dwm.exe, DirectX tags, steps at wake-ups,
+  the hypervisor, and the integrated graphics chip, with the dedicated-GPU test for laptops.
+- One screen: verdict, at most three actions, and programs that leak on their own (browsers) in one line each.
+  The detailed analyses are folded under “Details” on the dashboard and moved to an appendix in the report.
+- The call-stack trace is announced only for tags that will actually be traced.
+
 ## [1.3.0] - 2026-12-09
 
 Names the driver behind a growing pool tag, with proof.

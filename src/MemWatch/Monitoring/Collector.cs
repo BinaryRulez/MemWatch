@@ -101,6 +101,11 @@ namespace MemWatch.Monitoring
             v["mc"] = compressed;
             v["vbs"] = secure;
             v["hv"] = HypervisorMB();
+            var gpu = Gpu.Read(pids.GroupBy(x => x.Pid).ToDictionary(g => g.Key, g => g.First().Name));
+            v["gsh"] = gpu.SharedMB;
+            v["gde"] = gpu.DedicatedMB;
+            s.GpuJson = gpu.AdaptersJson;
+            s.GpuProcessesJson = gpu.ProcessesJson;
             v["pcom"] = sumCom;
             v["h"] = sumHandles;
             v["n"] = count;

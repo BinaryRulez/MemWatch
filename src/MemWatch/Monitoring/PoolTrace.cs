@@ -402,7 +402,7 @@ namespace MemWatch.Monitoring
                 if (hours < 2 || (now - LastRun()).TotalHours < 24) return;
                 var before = _base.ToDictionary(t => t.Name, t => t.Total);
                 var top = PoolTags.Query()
-                    .Where(t => !t.Name.StartsWith("sm", StringComparison.Ordinal))
+                    .Where(t => !t.Name.StartsWith("sm", StringComparison.Ordinal) && !t.Name.StartsWith("Mm", StringComparison.Ordinal)) // compression store, memory manager (follows mapped files)
                     .Select(t => new { t.Name, Growth = t.Total - (before.TryGetValue(t.Name, out var b) ? b : 0) })
                     .OrderByDescending(x => x.Growth).FirstOrDefault();
                 if (top == null || top.Growth < 40L << 20 || top.Growth / hours * 24 < 200L << 20) return;

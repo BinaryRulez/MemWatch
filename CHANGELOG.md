@@ -3,6 +3,18 @@
 All notable changes to MemWatch are listed here. To publish a release, add a section for the new version,
 set the same number in `version.txt` and push to `main`: CI builds, tests and publishes it.
 
+## [1.4.1] - 2026-12-14
+
+Says clearly when a change fixed the leak.
+
+- **Before / after**: the verdict compares the current kernel session with the previous one (unattributed memory per
+  day, “other active” growth). When the leak of the previous sessions does not come back after a restart, the verdict
+  says so and points at whatever changed just before that restart.
+- Unattributed memory counts as a leak only when it rises steadily (R² ≥ 0.75, at least 400 MB): programs opening and
+  closing no longer produce a “leak, cause not identified” verdict.
+- The correlation verdict line (“the leak advances at the same pace whatever runs”) only appears when there is a leak.
+- Memory-manager tags (`Mm*`, which follow mapped files) are no longer picked for the call-stack trace.
+
 ## [1.4.0] - 2026-12-12
 
 A short verdict that blames what really grows.

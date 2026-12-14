@@ -18,6 +18,9 @@ function run(opts) {
   const ts = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
   const boot = new Date(2026, 11, 6, 20, 28, 0);
   const bt = ts(boot);
+  // opts.fixedAt: a restart at that hour after which the leak is gone (before / after test).
+  const fixAt = opts.fixedAt, bt2 = fixAt ? ts(new Date(boot.getTime() + 20 * 60e3 + fixAt * 3600e3 - 5 * 60e3)) : null;
+  const btOf = h => (fixAt && h >= fixAt ? bt2 : bt), fixed = h => fixAt && h >= fixAt;
   const start = new Date(boot.getTime() + 20 * 60e3);
   const minutes = opts.hours * 60;
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -26,7 +29,7 @@ function run(opts) {
   const min = [], ev = [];
   ev.push({ t: bt, k: 'boot_cold', d: '', src: 'os', rid: 1 });
   wakes.forEach((w, i) => ev.push({ t: ts(w), k: 'standby_out', d: '', src: 'os', rid: 10 + i }));
-  let acc = 0;
+  let acc = 0, naFix = 0;
   for (let i = 0; i < minutes; i++) {
     const t = new Date(start.getTime() + i * 60e3);
     const steam = opts.procLeak && (Math.floor(i / 60) % 5) < 2;           // a game launcher open 2 hours out of 5
@@ -34,11 +37,12 @@ function run(opts) {
     const h = i / 60;
     const appsOpen = (h % 24) > 2 && (h % 24) < 14;               // programs opened during the day
     const leak = opts.procLeak ? acc : opts.ben ? 2700 * h / 24 : 1500 * h / 24 + stepAt(t); // continuous leak (+ steps at wake-ups)
-    const na = 3800 + leak + (appsOpen ? 900 : 0) + rnd() * 120;
+    const na = fixed(i / 60) ? naFix : 3800 + leak + (appsOpen ? 900 : 0) + rnd() * 120;
     const priv = (appsOpen ? 9000 : 2500) + rnd() * 300;
-    const np = 650 + 130 * h / 24 + rnd() * 5, pp = 900 + 300 * h / 24 + rnd() * 10;
+    const np = fixed(h) ? 640 + rnd() * 5 : 650 + 130 * h / 24 + rnd() * 5, pp = fixed(h) ? 880 + rnd() * 10 : 900 + 300 * h / 24 + rnd() * 10;
     const used = priv + na + np + pp + 400 + 300 + 200 + 700 + 100;
-    min.push({ t: ts(t), bt, tot: 31948, used, avail: 31948 - used, com: used * 1.4, lim: 72900, pp, ppv: pp + 50, np, drv: 80, code: 20,
+    if (fixed(h)) { naFix = 2900 + ((h % 6) < 3 ? 700 : 0) + rnd() * 120; }
+    min.push({ t: ts(t), bt: btOf(h), tot: 31948, used, avail: 31948 - used, com: used * 1.4, lim: 72900, pp, ppv: pp + 50, np, drv: 80, code: 20,
       fc: 400, mod: 200, sb: 9000, free: 31948 - used - 9000, priv, pcom: priv * 1.3, na, h: 150000 + i * 30, n: 280, mc: 700, vbs: 110, hv: 900 + h * 2,
       p: [['svchost', 240, 450, 81, 27000], ['Memory Compression', 700, 5, 1, 0], ['explorer', 160, 500, 1, 11000 + i]].concat(opts.ben ? [['dwm', 999, 2400, 1, 3172], ['vivaldi', 500 + 140 * h, 900 + 200 * h, 50, 20000]] : []).concat(steam ? [['steam', 450, 600, 3, 2000]] : []), tp: [], ac: 1,
       gpu: [['AMD Radeon(TM) Graphics', 600 + (opts.gpuLeak ? 2500 * h / 24 : 0) + rnd() * 30, 0], ['NVIDIA GeForce RTX 4060 Laptop GPU', 150, 1200]],
@@ -50,13 +54,13 @@ function run(opts) {
   for (let i = 0; i < minutes; i += 15) {
     const t = new Date(start.getTime() + i * 60e3); const h = i / 60;
     const grow = opts.ben ? ['Proc', 30000 + 15 * 1024 * h / 24, 0, 1000 + i, 0] : opts.fm ? ['FMfn', 0, 100000 + 1400 * 1024 * h / 24, 0, 1000 + i] : ['NvXx', 80000 + 120 * 1024 * h / 24, 0, 1000 + i, 0];
-    ptl.push({ t: ts(t), bt, np: 700, pp: 900, tags: [grow, ['Ntff', 0, 150000, 0, 3000], ['File', 20000, 0, 500, 0], ['smNp', 0, 50000 + (i % 120) * 900, 0, 10]] });
+    ptl.push({ t: ts(t), bt: btOf(h), np: 700, pp: 900, tags: [grow, ['Ntff', 0, 150000, 0, 3000], ['File', 20000, 0, 500, 0], ['smNp', 0, 50000 + (i % 120) * 900, 0, 10]] });
   }
   // advanced measurements every 15 minutes from hour 2: page tables grow
   const pg = [];
   for (let i = 120; i < minutes; i += 15) {
     const t = new Date(start.getTime() + i * 60e3); const h = i / 60;
-    if (opts.ben) { pg.push({ t: ts(t), bt, priv: 9000 + 2000 * h / 24, file: 2000, pfm: 300, pt: 350 + 200 * h / 24, pp: 700, np: 900, pte: 540, sess: 0, meta: 300, awe: 0, lock: 400, kstk: 100, other: 300 + 2200 * h / 24, zero: 100, free: 2000, sb: 5000, mod: 90, bad: 0, tot: 31948, sec: 2.1 }); continue; }
+    if (opts.ben) { pg.push({ t: ts(t), bt: btOf(h), priv: 9000 + 2000 * h / 24, file: 2000, pfm: 300, pt: 350 + 200 * h / 24, pp: 700, np: 900, pte: 540, sess: 0, meta: 300, awe: 0, lock: 400, kstk: 100, other: fixed(h) ? 20 + h / 10 : 300 + 2200 * h / 24, zero: 100, free: 2000, sb: 5000, mod: 90, bad: 0, tot: 31948, sec: 2.1 }); continue; }
     pg.push({ t: ts(t), bt, priv: 5000, file: 1500, pfm: 800, pt: 300 + 900 * h / 24, pp: 900, np: 700, pte: 50, sess: 20, meta: 300, awe: 0, lock: 200, kstk: 60, other: 4000 + 600 * h / 24, zero: 100, free: 4000, sb: 9000, mod: 200, bad: 0, tot: 31948, sec: 2.1 });
   }
   const last = min[min.length - 1];
@@ -127,6 +131,10 @@ run({ name: 'graphics driver keeps shared GPU memory, English', hours: 40, lang:
   expect: ['The AMD Radeon(TM) Graphics graphics driver keeps more and more RAM', 'Shared GPU memory (RAM kept for the graphics chip)', 'Biggest user right now: dwm', 'dedicated GPU'] });
 run({ name: 'leak only while a program runs, French', hours: 40, lang: 'fr', ben: true, procLeak: true,
   expect: ['quand steam tourne', 'Laisser steam fermé pendant une journée'] });
+run({ name: 'Ben 14/12: restart after switching to the dedicated GPU, leak gone', hours: 64, lang: 'fr', ben: true, fixedAt: 44,
+  expect: ['La fuite des sessions précédentes ne revient pas depuis le dernier redémarrage', 'Avant : session du', '« Autre active » +', 'Pour confirmer, laisser le PC tel quel 2 à 3 jours',
+    'un réglage comme le mode graphique'],
+  reject: ['<h3>Fuite de mémoire noyau, cause pas encore identifiée', 'un pilote fuit tout seul, en continu.</p>'] });
 run({ name: 'young session, 19 h, English, data from 1.0', hours: 19, lang: 'en', legacy: true,
   expect: ['“Unattributed” memory keeps growing', 'Less than 24 h of readings', 'Still collecting', 'Turn on <b>advanced measurements</b>', 'PoolMon', '## Current state (last reading'],
   reject: ['>Critical<', 'Confidence: high'] });

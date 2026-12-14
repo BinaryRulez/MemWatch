@@ -512,13 +512,16 @@ const PG_HYP={
   pfm:tr('Shared memory is growing: often graphics drivers or programs sharing memory with each other.','La mémoire partagée grossit : souvent les pilotes graphiques ou des programmes qui partagent de la mémoire.'),
   kstk:tr('Kernel stacks are growing: the number of threads keeps rising.','Les piles noyau grossissent : le nombre de threads ne cesse d\'augmenter.'),
 };
-function pageGrowth(){
-  if(!CUR) return null;
-  const lines=PG.filter(l=>l.bt===CUR.bt); if(!lines.length) return null;
-  const a=lines.find(l=>l.ts>=CUR.bts+WARMUP)||lines[0], b=lines[lines.length-1];
+function pageGrowth(g){
+  g=g||CUR; if(!g) return null;
+  const lines=PG.filter(l=>l.bt===g.bt); if(!lines.length) return null;
+  const a=lines.find(l=>l.ts>=g.bts+WARMUP)||lines[0], b=lines[lines.length-1];
   return {a,b,n:lines.length,spanH:(b.ts-a.ts)/H,rows:PGK.map(([k,l])=>({k,l,cur:b[k]||0,g:(b[k]||0)-(a[k]||0)})).sort((x,y)=>y.g-x.g)};
 }
 const PGG = pageGrowth();
+/* The last earlier kernel session with at least a day of readings: the “before” of a before/after test. */
+const PREV = SESS.length>=2? SESS.slice(0,-1).reverse().find(g=>g.trNa&&g.wSpanH>=24) || null : null;
+const PREV_PGG = PREV? pageGrowth(PREV) : null;
 
 /* ---- steps: does unattributed memory jump at some events? */
 const STEP_FAMILIES=[
@@ -968,7 +971,9 @@ function buildVerdict(){
   const sig=FINDINGS.signals||[];
   const g=growingTags(30), top=g[0];
   const trNa= CUR.trNa&&CUR.wSpanH>=6? CUR.trNa : null;
-  const naGrow= trNa? Math.max(0,trNa.last-trNa.first) : 0;
+  // Only a steady rise counts as a leak: programs opening and closing make unattributed memory wander.
+  const naReal= trNa && trNa.r2>=0.75 && (trNa.last-trNa.first)>=400;
+  const naGrow= naReal? Math.max(0,trNa.last-trNa.first) : 0;
   const poolGrow= (CUR.trPp&&CUR.trPp.r2>=0.4? Math.max(0,CUR.trPp.last-CUR.trPp.first):0) + (CUR.trNp&&CUR.trNp.r2>=0.4? Math.max(0,CUR.trNp.last-CUR.trNp.first):0);
   const spanH= trNa? trNa.spanH : CUR.wSpanH;
   const total=naGrow+poolGrow, perDay= spanH>0? total/spanH*24 : 0;
@@ -987,7 +992,29 @@ function buildVerdict(){
   const filters=thirdPartyFilters(), br= top? tagBroker(top.n) : null, proof= top? traceProof(top.n) : null;
   const integrated=(GPUG? GPUG.adapters.map(a=>a.n) : (SYS.gpus||[]).map(x=>Array.isArray(x)?x[0]:x)).find(n=>INTEGRATED_GPU.test(n||''));
 
-  if(total<150 && !tagExplains && !bad.length){ V.title=tr('No memory leak detected','Aucune fuite de mémoire détectée'); return V; }
+  // Before / after: the previous session against this one.
+  let cmpLine=null, prevRate=0;
+  if(PREV && trNa){
+    prevRate=PREV.trNa.b*24; const curRate=trNa.b*24;
+    const pOther=PREV_PGG&&PREV_PGG.rows.find(r=>r.k==='other'), cOther=PGG&&PGG.rows.find(r=>r.k==='other');
+    const irr=trNa.r2<0.75? tr(', irregular',', irrégulier') : '';
+    cmpLine=tr(`Before: session of ${fmtDT(PREV.bts)} (${fmtDur(PREV.wSpanH*H)}), unattributed memory ${sgn(prevRate,mo)} per day${pOther&&pOther.g>=300?`, “other active” ${sgn(pOther.g,go)}`:''}. Since the restart of ${fmtDT(CUR.bts)} (${fmtDur(CUR.wSpanH*H)}): ${sgn(curRate,mo)} per day${irr}${cOther?`, “other active” ${sgn(cOther.g,mo)}`:''}.`,
+               `Avant : session du ${fmtDT(PREV.bts)} (${fmtDur(PREV.wSpanH*H)}), mémoire non attribuée ${sgn(prevRate,mo)} par jour${pOther&&pOther.g>=300?`, « Autre active » ${sgn(pOther.g,go)}`:''}. Depuis le redémarrage du ${fmtDT(CUR.bts)} (${fmtDur(CUR.wSpanH*H)}) : ${sgn(curRate,mo)} par jour${irr}${cOther?`, « Autre active » ${sgn(cOther.g,mo)}`:''}.`);
+  }
+  if(total<300 && !tagExplains && !pageTop && !gpuTop){
+    V.sev='ok';
+    const stopped= prevRate>=1000;
+    V.title= stopped? tr('The leak of the previous sessions does not come back since the last restart','La fuite des sessions précédentes ne revient pas depuis le dernier redémarrage')
+                    : tr('No kernel memory leak detected','Aucune fuite de mémoire noyau détectée');
+    if(cmpLine) V.lines.push(cmpLine);
+    V.lines.push(tr('No kind of kernel memory grows steadily: what moves follows the programs that open and close.','Aucun type de mémoire noyau ne grossit régulièrement : ce qui bouge suit les programmes qui s\'ouvrent et se ferment.'));
+    if(stopped){
+      if(CUR.wSpanH<48) V.next.push(tr('To confirm, leave the PC as it is for 2 to 3 days: the leak used to show within the first hours, so a clean run of a few days settles it.','Pour confirmer, laisser le PC tel quel 2 à 3 jours : la fuite se voyait dès les premières heures, quelques jours sans elle tranchent.'));
+      V.next.push(tr('Whatever changed just before this restart (a driver, a setting such as the graphics mode, a program removed) is the cause.','Ce qui a changé juste avant ce redémarrage (un pilote, un réglage comme le mode graphique, un logiciel retiré) est la cause.'));
+    }
+    return V;
+  }
+  if(cmpLine) V.lines.push(cmpLine);
 
   if(gpuTop && GPUG.g>=0.3*Math.max(naGrow,1)){
     V.title=tr(`The ${gpuTop.n} graphics driver keeps more and more RAM`,`Le pilote graphique ${gpuTop.n} garde de plus en plus de RAM`);
@@ -1072,7 +1099,7 @@ function buildVerdict(){
     else if(D.advOn && top.perDay>=200) V.next.unshift(tr(`Nothing to do yet: MemWatch will record the allocations of ${tagLabel(top.n)} with their call stacks for 15 minutes (2 h after it starts, then once a day) and name the driver here.`,`Rien à faire pour l'instant : MemWatch va enregistrer les allocations de ${tagLabel(top.n)} avec leurs piles d'appels pendant 15 minutes (2 h après son démarrage, puis une fois par jour) et nommera le pilote ici.`));
     else if(!D.advOn) V.next.unshift(tr('Turn on advanced measurements (right-click the icon): MemWatch will then record the call stacks of this tag and name the driver.',"Activer les mesures avancées (clic droit sur l'icône) : MemWatch enregistrera alors les piles d'appels de ce tag et nommera le pilote."));
     }
-  if(CORR && total>=300){
+  if(CORR && total>=300 && CORR.overall>=20){
     const c=CORR.strong[0];
     if(c) { V.lines.push(tr(`Correlation over ${CORR.hours} hours: the leak advances by ${sgn(c.mi,mo)}/h while ${c.k.startsWith('p:')?c.lbl+' runs':c.lbl}, against ${sgn(c.mo,mo)}/h otherwise (${c.ni} h vs ${c.no} h).`,
                                    `Corrélation sur ${CORR.hours} heures : la fuite avance de ${sgn(c.mi,mo)}/h quand ${c.k.startsWith('p:')?c.lbl+' tourne':c.lbl}, contre ${sgn(c.mo,mo)}/h sinon (${c.ni} h contre ${c.no} h).`));

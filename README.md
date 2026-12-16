@@ -25,7 +25,7 @@ there, survive every sign-out and even every *shutdown* (thanks to fast startup)
 MemWatch measures that hidden part continuously, links it to boots, shutdowns and sessions, and turns the data into
 plain-language findings.
 
-![Analyses and recommendations](docs/screenshot-analysis.png)
+![Measurements and rules](docs/screenshot-analysis.png)
 
 ## Features
 
@@ -40,9 +40,14 @@ plain-language findings.
 - **Timeline of boots and sessions** from the Windows event log: cold boots vs fast startups, shutdowns, crashes,
   sleep and Modern Standby, sign-in / sign-out, lock, plus display and network changes and large programs starting.
 - **Dashboard** (left-click the icon):
-  - analyses with a hypothesis, the supporting numbers, a confidence level and recommendations
-    (kernel / driver leaks, growing pool tags, page-table or driver-locked growth, steps at wake-up or display
-    changes, commit pressure, growing programs, handle leaks, dwm.exe, fast startup…), suspects ranked by evidence;
+  - **What grows**: every process (private RAM, handles), kind of kernel memory, pool tag and graphics chip of the
+    current kernel session, with its current value, change, MB/day, %/day, R² and a yes/no leak verdict from one
+    fixed criterion (≥ 50 MB/day, R² ≥ 0.8, ≥ 12 h, on hourly minimums);
+  - the same metrics per kernel session (before / after a restart) and the PC configuration (laptop or desktop,
+    integrated and dedicated graphics, hybrid mode, driver versions);
+  - **rules**: fixed conditions on those numbers, each with the measurement that triggers it, one targeted action
+    and a source (for example: laptop in hybrid graphics mode with “other active” memory leaking → dedicated-GPU
+    mode); no rule met, nothing to do;
   - a zoomable, draggable stacked timeline with event markers;
   - per-process trends with regression slopes;
   - the event list and a help page.
@@ -146,7 +151,7 @@ src/MemWatch/
   Setup/                  Installer (per-user install, autostart, uninstall), Updater (GitHub Releases), Instance
   Export/                 ClaudeExporter (zip for Claude)
   Resources/              dashboard.html (embedded, bilingual), MemWatch.ico
-tests/                    smoke.ps1 (end-to-end on Windows), check-dashboard.mjs, dashboard-scenario.mjs (analyses on synthetic leaks)
+tests/                    smoke.ps1 (end-to-end on Windows), check-dashboard.mjs, dashboard-scenario.mjs (tables and rules on synthetic leaks)
 .github/workflows/ci.yml  build + tests on every push / PR, automatic release
 install.ps1               the `irm | iex` installer
 ```

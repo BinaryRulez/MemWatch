@@ -44,19 +44,13 @@ table.data th,table.data td{padding:6px 8px;border-bottom:1px solid var(--line);
 table.data th{color:var(--mut);font-weight:500;cursor:pointer;user-select:none;position:sticky;top:0;background:var(--panel);z-index:1}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 tr.sel td{background:#4e8ff714}
-.find{border:1px solid var(--line);border-left:4px solid var(--info);background:var(--panel);border-radius:8px;padding:12px 16px;margin-bottom:10px}
-.find.crit{border-left-color:var(--crit)} .find.warn{border-left-color:var(--warn)} .find.ok{border-left-color:var(--ok)}
-.find h3{margin:0 0 4px;font-size:15px}
-.find .meta{font-size:12px;color:var(--mut);margin-bottom:6px}
-.find ul{margin:4px 0 0 18px;padding:0}
-.find li{margin:2px 0}
-.find.verdict{border-left-width:8px;padding:14px 18px;margin-bottom:16px} .find.verdict h3{font-size:18px;margin:2px 0 8px} .find.verdict p{margin:4px 0} .find.verdict ol{margin:4px 0 0 20px;padding:0} .find.verdict .lbl{margin-top:4px}
-.find .lbl{font-weight:600;font-size:11px;color:var(--mut);margin-top:10px;text-transform:uppercase;letter-spacing:.05em}
 .sev{display:inline-block;font-size:11px;padding:1px 8px;border-radius:10px;margin-right:6px;vertical-align:2px;color:#111;font-weight:600}
-.sev.crit{background:var(--crit)} .sev.warn{background:var(--warn)} .sev.info{background:var(--info)} .sev.ok{background:var(--ok)}
+.sev.warn{background:var(--warn)}
+tr.leak td{background:#ff5d5d14} td.yes{color:var(--crit);font-weight:600}
+table.data a{color:var(--acc)}
+.panel .note{margin:0 0 8px}
 .scroll{max-height:560px;overflow:auto}
 .hidden{display:none!important}
-.findwrap>summary{cursor:pointer;color:var(--mut);margin:4px 0 12px;font-size:13px} .find.verdict .also{margin-top:10px;font-size:13px;color:var(--mut)}
 label.ck{font-size:12px;color:var(--mut);margin-right:12px;white-space:nowrap;cursor:pointer}
 .note{font-size:12px;color:var(--mut)}
 .empty{padding:40px;text-align:center;color:var(--mut)}
@@ -88,13 +82,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12px}
   </nav>
 
   <section data-tab="analyse">
-    <div id="verdict" class="hidden"></div>
-    <details id="findWrap" class="findwrap"><summary id="findSum"></summary><div id="findings"></div></details>
-    <div class="panel">
-      <h2 data-i18n="sessTitle"></h2>
-      <p class="note" data-i18n="sessNote"></p>
-      <div class="scroll"><table class="data" id="sessTable"></table></div>
-    </div>
+    <div id="report"></div>
   </section>
 
   <section data-tab="temps" class="hidden">
@@ -160,6 +148,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12px}
       <h3>How leaks are measured</h3>
       <ul>
         <li><b>Baseline</b>: the trend of unattributed memory uses the minimum of each hour and ignores the first hour after a cold boot. Opening a big program raises unattributed memory for a while (shared memory, page tables); a kernel leak lifts the baseline itself.</li>
+        <li><b>Leak criterion</b>: a series leaks when its slope is at least 50 MB per day (2,000 handles per day) with R² ≥ 0.8 over at least 12 hours, all computed on hourly minimums. The same criterion applies to every process, kind of memory, pool tag and graphics chip.</li>
         <li><b>Pool tags</b>: every 15 minutes MemWatch reads how much kernel pool each 4-letter tag uses (like PoolMon) and looks for the tags in the loaded drivers to name their owner.</li>
         <li><b>Steps</b>: MemWatch compares unattributed memory 30 minutes before and after wake-ups, display and network changes, sign-ins and large programs starting, to tell a continuous leak from one triggered by an event.</li>
         <li><b>Advanced measurements</b> (menu, administrator rights, optional): a helper reads the page-by-page breakdown of RAM every 15 minutes, like RAMMap's “Use Counts”: page tables, driver-locked memory, memory handed to the hypervisor… It runs only while MemWatch runs.</li>
@@ -191,6 +180,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12px}
       <h3>Comment les fuites sont mesurées</h3>
       <ul>
         <li><b>Ligne de base</b> : la tendance de la mémoire non attribuée utilise le minimum de chaque heure et ignore la première heure après un démarrage à froid. Ouvrir un gros programme fait monter la mémoire non attribuée pendant un temps (mémoire partagée, tables de pages) ; une fuite du noyau, elle, fait monter la ligne de base.</li>
+        <li><b>Critère de fuite</b> : une série fuit quand sa pente atteint au moins 50 Mo par jour (2 000 handles par jour) avec R² ≥ 0,8 sur au moins 12 heures, le tout calculé sur les minima horaires. Le même critère s'applique à chaque processus, type de mémoire, tag du pool et puce graphique.</li>
         <li><b>Tags du pool</b> : toutes les 15 minutes, MemWatch relève combien de pool noyau utilise chaque tag de 4 lettres (comme PoolMon) et cherche ces tags dans les pilotes chargés pour nommer leur propriétaire.</li>
         <li><b>Paliers</b> : MemWatch compare la mémoire non attribuée 30 minutes avant et après les sorties de veille, les changements d'écran et de réseau, les ouvertures de session et les lancements de gros programmes, pour distinguer une fuite continue d'une fuite déclenchée par un événement.</li>
         <li><b>Mesures avancées</b> (menu, droits administrateur, facultatif) : un module relève toutes les 15 minutes la répartition page par page de la RAM, comme l'onglet « Use Counts » de RAMMap : tables de pages, mémoire verrouillée par les pilotes, mémoire cédée à l'hyperviseur… Il ne tourne que pendant que MemWatch tourne.</li>
@@ -243,11 +233,9 @@ const ADV = D.adv || {};
 /* ======================================================================= static texts */
 const UI = {
   reload:['Refresh','Actualiser'], reloadTip:['Reload the data (MemWatch refreshes it every 2 minutes while the dashboard is open)','Recharge les données (MemWatch les met à jour toutes les 2 minutes quand le tableau de bord est ouvert)'],
-  download:['Download analysis (.md)',"Télécharger l'analyse (.md)"], downloadTip:['Downloads the analyses and recommendations as a file to give to Claude','Télécharge les analyses et recommandations dans un fichier à donner à Claude'],
+  download:['Download report (.md)','Télécharger le rapport (.md)'], downloadTip:['Downloads the same tables as a Markdown file','Télécharge les mêmes tableaux dans un fichier Markdown'],
   noData:['No data yet. MemWatch takes a reading when it starts, then every minute.<br>Click “Refresh” in a minute.','Pas encore de données. Le premier relevé est fait au lancement de MemWatch, puis toutes les minutes.<br>Clique sur « Actualiser » dans une minute.'],
-  tabAnalyse:['Analyses & recommendations','Analyses et recommandations'], tabTime:['Memory over time','Mémoire dans le temps'], tabProc:['Processes','Processus'], tabEvents:['Events','Événements'], tabHelp:['Help','Comprendre'],
-  sessTitle:['Kernel sessions (from cold boot to cold boot)','Sessions noyau (de démarrage à froid en démarrage à froid)'],
-  sessNote:['With Windows fast startup, “Shut down” does not restart the kernel: the session goes on. Only a restart (or a shutdown without fast startup) starts a new one. “Start” is measured after the first hour (services starting), “end” of the current session is the last reading. The unattributed baseline is the hourly minimum, so programs being opened and closed do not distort it.',"Un « arrêt » avec le démarrage rapide de Windows ne redémarre pas le noyau : la session continue. Seul un redémarrage (ou un arrêt sans démarrage rapide) en ouvre une nouvelle. Le « début » est mesuré après la première heure (démarrage des services), la « fin » de la session en cours est le dernier relevé. La ligne de base non attribuée est le minimum de chaque heure : l'ouverture et la fermeture des programmes ne la faussent pas."],
+  tabAnalyse:['Measurements & rules','Mesures et règles'], tabTime:['Memory over time','Mémoire dans le temps'], tabProc:['Processes','Processus'], tabEvents:['Events','Événements'], tabHelp:['Help','Comprendre'],
   navHint:['Wheel: zoom · drag: pan · double-click: show all','Molette : zoom · glisser : se déplacer · double-clic : tout afficher'],
   mainTitle:['Where used memory goes','Où va la mémoire utilisée'],
   commitTitle:['Committed memory (reserved by programs and the system)','Mémoire validée (réservée par les programmes et le système)'],
@@ -385,26 +373,9 @@ function buildSessions(){
 const SESS = buildSessions();
 const CUR = SESS.length? SESS[SESS.length-1] : null;
 
-/* ======================================================================= analysis engine */
-/* ---- suspects: process names (re), driver files (f) and driver providers / companies (p) */
-const SUSPECTS=[
-  {cat:'net', re:/^(NLSvc|NLClientApp|NetLimiter)/i, f:/^(nltdi|netlimiter)/i, p:/Locktime/i, n:'NetLimiter', w:tr('installs a network filter driver in the kernel','installe un pilote de filtrage réseau dans le noyau')},
-  {re:/^(NahimicService|NhNotifSys|Nahimic)/i, f:/(nahimic|avolute)/i, p:/A-Volute|Nahimic/i, n:'Nahimic (A-Volute audio)', w:tr('audio service and driver often preinstalled by manufacturers, already reported for memory leaks','service et pilote audio souvent installés par les fabricants, déjà signalés pour des fuites mémoire')},
-  {re:/^(LenovoVantage|LenovoUtility|LenovoNow|LNBITSSvc|ImController)/i, f:/^lenovo/i, p:/Lenovo/i, n:'Lenovo Vantage', w:tr('many system components and drivers','nombreux composants système et pilotes')},
-  {re:/^(Tobii|platform_runtime)/i, f:/tobii/i, p:/Tobii/i, n:'Tobii', w:tr('device driver and real-time services','pilote de périphérique et services temps réel')},
-  {re:/^(RtkAudUService|RtkAud)/i, f:/^(rtkvhd|rtkhdaud|rtkapo)/i, p:/Realtek/i, n:'Realtek', w:tr('audio, network or card-reader drivers','pilotes audio, réseau ou lecteur de cartes')},
-  {cat:'gpu', re:/^(AMDRS|RadeonSoftware|atiesrxx|atieclxx|amdfendrsr|amdow|cncmd)/i, f:/^(amd|ati)/i, p:/Advanced Micro Devices|^AMD\b/i, n:'AMD Radeon', w:tr('graphics drivers allocate kernel and shared memory','les pilotes graphiques allouent de la mémoire noyau et partagée')},
-  {cat:'gpu', re:/^(NVDisplay|nvcontainer|NVIDIA)/i, f:/^nv/i, p:/NVIDIA/i, n:'NVIDIA', w:tr('graphics drivers allocate kernel and shared memory','les pilotes graphiques allouent de la mémoire noyau et partagée')},
-  {re:/^(vmcompute|vmwp|vmmem)/i, n:tr('Hyper-V / virtual machines','Hyper-V / machines virtuelles'), w:tr('virtual machine memory is often poorly attributed','la mémoire d\'une machine virtuelle est souvent mal attribuée')},
-  {re:/^(FMService64|Fortemedia)/i, f:/fortemedia/i, p:/Fortemedia/i, n:'Fortemedia', w:tr('audio (microphone) driver','pilote audio (micro)')},
-  {cat:'net', re:/^(Killer|RivetNetworks|xTendSoftAPService)/i, f:/^(e2x|killer|rivet)/i, p:/Rivet|Killer/i, n:'Killer Networking', w:tr('network driver known for non-paged pool leaks','pilote réseau connu pour des fuites de pool non paginé')},
-  {re:/^(SpitCamSrv)/i, p:/Sunplus/i, n:'SunplusIT camera', w:tr('camera driver','pilote de caméra')},
-  {cat:'net', re:/^(openvpn|wireguard|nordvpn|protonvpn|expressvpn|vpnagent|vpnui)/i, f:/^(tap0901|tapwin|wintun|wireguard|openvpn|nord)/i, n:tr('VPN client','Client VPN'), w:tr('virtual network driver','pilote réseau virtuel')},
-  {re:/^(iCUE|Corsair|Razer|ArmouryCrate|LightingService|SignalRgb|OpenRGB)/i, p:/Corsair|Razer|SteelSeries/i, n:tr('RGB / peripheral software','Logiciel RGB / périphériques'), w:tr('hardware access drivers','pilotes d\'accès matériel')},
-];
+/* ======================================================================= reference data */
 const BROWSERS=/^(chrome|vivaldi|msedge|firefox|brave|opera|msedgewebview2|claude)$/i;
 const IGNORE_GROWTH=/^(MemCompression|Memory Compression|System|Registry|Secure System)$/i;
-const CONF={high:tr('high','élevée'),medium:tr('medium','moyenne'),low:tr('low','faible')};
 
 /* ---- pool tags */
 const KNOWN_TAGS={
@@ -429,12 +400,12 @@ const TAG_PREFIX=[
 /* Tags allocated by a Windows component on behalf of other drivers: the file found (fltmgr.sys, dxgkrnl.sys…)
    is only the go-between, the culprit is one of its clients. */
 const TAG_BROKERS=[
-  {re:/^FMfn$/, cat:'minifilter', t:tr('file names cached by the filter manager (fltmgr.sys) for a file-system filter driver: antivirus, cloud sync, backup, anti-cheat, vendor tools…',"noms de fichiers gardés par le gestionnaire de filtres (fltmgr.sys) pour un pilote « filtre de fichiers » : antivirus, synchronisation cloud, sauvegarde, anti-triche, outils d'éditeurs…")},
-  {re:/^FM/, cat:'minifilter', t:tr('allocated by the filter manager (fltmgr.sys) for a file-system filter driver: antivirus, cloud sync, backup, anti-cheat, vendor tools…',"alloué par le gestionnaire de filtres (fltmgr.sys) pour un pilote « filtre de fichiers » : antivirus, synchronisation cloud, sauvegarde, anti-triche, outils d'éditeurs…")},
-  {re:/^Dx/, cat:'gpu', t:tr('allocated by the DirectX graphics kernel (dxgkrnl.sys) for the graphics driver or a 3D program','alloué par le noyau graphique DirectX (dxgkrnl.sys) pour le pilote de carte graphique ou un programme 3D')},
-  {re:/^(Ndi|ND|Nb|Tcp|Wfp|Afd)/, cat:'net', t:tr('allocated by the Windows network stack for network, VPN or network-filter drivers','alloué par la pile réseau de Windows pour les pilotes réseau, VPN ou de filtrage réseau')},
-  {re:/^sm/, cat:'store', t:tr('memory compression store (rdyboost.sys): follows compressed memory, normal that it varies','gestionnaire de la mémoire compressée (rdyboost.sys) : suit la mémoire compressée, il est normal qu\'il varie')},
-  {re:/^(Proc|Toke|Obtb|Thre)$/, cat:'proc', t:tr('kernel objects of programs (processes, tokens, handle tables): a program or service that keeps them open',"objets noyau des programmes (processus, jetons, tables de handles) : un programme ou un service qui les garde ouverts")},
+  {re:/^FMfn$/, cat:'minifilter', s:tr('fltmgr.sys: file names for a file-system filter','fltmgr.sys : noms de fichiers pour un filtre de fichiers'), t:tr('file names cached by the filter manager (fltmgr.sys) for a file-system filter driver: antivirus, cloud sync, backup, anti-cheat, vendor tools…',"noms de fichiers gardés par le gestionnaire de filtres (fltmgr.sys) pour un pilote « filtre de fichiers » : antivirus, synchronisation cloud, sauvegarde, anti-triche, outils d'éditeurs…")},
+  {re:/^FM/, cat:'minifilter', s:tr('fltmgr.sys for a file-system filter','fltmgr.sys pour un filtre de fichiers'), t:tr('allocated by the filter manager (fltmgr.sys) for a file-system filter driver: antivirus, cloud sync, backup, anti-cheat, vendor tools…',"alloué par le gestionnaire de filtres (fltmgr.sys) pour un pilote « filtre de fichiers » : antivirus, synchronisation cloud, sauvegarde, anti-triche, outils d'éditeurs…")},
+  {re:/^Dx/, cat:'gpu', s:tr('dxgkrnl.sys for the graphics driver','dxgkrnl.sys pour le pilote graphique'), t:tr('allocated by the DirectX graphics kernel (dxgkrnl.sys) for the graphics driver or a 3D program','alloué par le noyau graphique DirectX (dxgkrnl.sys) pour le pilote de carte graphique ou un programme 3D')},
+  {re:/^(Ndi|ND|Nb|Tcp|Wfp|Afd)/, cat:'net', s:tr('network stack for a network, VPN or filter driver','pile réseau pour un pilote réseau, VPN ou de filtrage'), t:tr('allocated by the Windows network stack for network, VPN or network-filter drivers','alloué par la pile réseau de Windows pour les pilotes réseau, VPN ou de filtrage réseau')},
+  {re:/^sm/, cat:'store', s:tr('compressed memory store (rdyboost.sys)','mémoire compressée (rdyboost.sys)'), t:tr('memory compression store (rdyboost.sys): follows compressed memory, normal that it varies','gestionnaire de la mémoire compressée (rdyboost.sys) : suit la mémoire compressée, il est normal qu\'il varie')},
+  {re:/^(Proc|Toke|Obtb|Thre)$/, cat:'proc', s:tr('kernel objects of programs (processes, tokens, handles)','objets noyau des programmes (processus, jetons, handles)'), t:tr('kernel objects of programs (processes, tokens, handle tables): a program or service that keeps them open',"objets noyau des programmes (processus, jetons, tables de handles) : un programme ou un service qui les garde ouverts")},
 ];
 const tagBroker = n => TAG_BROKERS.find(b=>b.re.test(n));
 function tagFiles(n){ const f=TAGMAP[n]; return Array.isArray(f)? f : null; }
@@ -452,25 +423,6 @@ function tagInfo(n){
   return parts.join(' · ');
 }
 const tagLabel = n => `“${n.replace(/ /g,'·')}”`;
-function poolTagGrowth(){
-  if(!CUR) return null;
-  const lines=PT.filter(l=>l.bt===CUR.bt && l.ts>=CUR.bts+WARMUP);
-  const use= lines.length>=2 ? lines : PT.filter(l=>l.bt===CUR.bt);
-  if(use.length<2) return {lines:use,rows:[],spanH:0};
-  const names=new Set(); use.forEach(l=>Object.keys(l.m).forEach(n=>names.add(n)));
-  const rows=[];
-  for(const n of names){
-    const ser=use.filter(l=>l.m[n]); if(ser.length<2) continue;
-    const kb=l=>l.m[n][1]+l.m[n][2]; const a=ser[0], b=ser[ser.length-1];
-    const r= ser.length>=4? trend(ser,l=>kb(l)/1024) : null;
-    rows.push({n, g:(kb(b)-kb(a))/1024, np:(b.m[n][1]-a.m[n][1])/1024, pp:(b.m[n][2]-a.m[n][2])/1024, cur:kb(b)/1024, nonPaged:b.m[n][1]>=b.m[n][2],
-      r2:r?r.r2:null, spanH:(b.ts-a.ts)/H, perDay: r? r.b*24 : (kb(b)-kb(a))/1024/Math.max(1e-6,(b.ts-a.ts)/DAY)});
-  }
-  rows.sort((x,y)=>y.g-x.g);
-  return {lines:use,rows,spanH:(use[use.length-1].ts-use[0].ts)/H};
-}
-const PTG = poolTagGrowth();
-function growingTags(minMB){ return PTG&&PTG.spanH>=3 ? PTG.rows.filter(r=>r.g>=minMB && (r.r2==null||r.r2>=0.5) && !(tagBroker(r.n)&&tagBroker(r.n).cat==='store')) : []; }
 /* File-system filters listed by the advanced-measurements helper (fltmc filters). */
 const MF = (D.mf&&D.mf.filters)||[];
 const MS_FILTER=/Microsoft/i;
@@ -503,15 +455,6 @@ const PGK=[
   ['priv',tr('Process private','Privée des processus')],['file',tr('Mapped files','Fichiers mappés')],['kstk',tr('Kernel stacks','Piles noyau')],
   ['pte',tr('System PTEs','PTE système')],['sess',tr('Session private','Privée de session')],['awe','AWE'],['meta',tr('Metafile (file system metadata)','Métafichiers (métadonnées du système de fichiers)')],
 ];
-const PG_HYP={
-  pt:tr('Page tables are growing: a process or a driver maps a huge amount of virtual memory. Common with graphics drivers, virtual machines and some anti-cheat or security software.',"Les tables de pages grossissent : un processus ou un pilote mappe une quantité énorme de mémoire virtuelle. Fréquent avec les pilotes graphiques, les machines virtuelles et certains anti-triche ou logiciels de sécurité."),
-  lock:tr('Driver-locked memory is growing: a driver (often graphics, network or virtualization) locks pages and never gives them back.',"La mémoire verrouillée par les pilotes grossit : un pilote (souvent graphique, réseau ou de virtualisation) bloque des pages et ne les rend jamais."),
-  other:tr('Active pages with no declared use are growing (RAMMap shows them as “Unused → Active”). Usually memory handed to the hypervisor (Hyper-V, virtualization-based security) or reserved by a driver.',"Des pages actives sans usage déclaré grossissent (RAMMap les montre en « Unused → Active »). En général de la mémoire cédée à l'hyperviseur (Hyper-V, sécurité basée sur la virtualisation) ou réservée par un pilote."),
-  np:tr('The non-paged pool is growing: see the pool tags to find the driver.','Le pool non paginé grossit : les tags du pool désignent le pilote.'),
-  pp:tr('The paged pool is growing: see the pool tags to find the driver.','Le pool paginé grossit : les tags du pool désignent le pilote.'),
-  pfm:tr('Shared memory is growing: often graphics drivers or programs sharing memory with each other.','La mémoire partagée grossit : souvent les pilotes graphiques ou des programmes qui partagent de la mémoire.'),
-  kstk:tr('Kernel stacks are growing: the number of threads keeps rising.','Les piles noyau grossissent : le nombre de threads ne cesse d\'augmenter.'),
-};
 function pageGrowth(g){
   g=g||CUR; if(!g) return null;
   const lines=PG.filter(l=>l.bt===g.bt); if(!lines.length) return null;
@@ -554,344 +497,6 @@ function stepAnalysis(g){
   return {fams,noise,total,share: total>0? Math.min(1,stepSum/total) : 0};
 }
 const STEPS = stepAnalysis(CUR);
-
-/* ---- suspects ranked by evidence */
-/* Suspects with at least one clue: a growing tag found in their driver file, or a growing tag allocated on behalf of
-   their kind of driver (graphics, network, file-system filter). Ranked by clue, then by driver age. */
-function rankSuspects(){
-  const drivers=(SYS.drivers||[]);
-  const growing=growingTags(30);
-  const cats=new Set(growing.map(r=>(tagBroker(r.n)||{}).cat).filter(Boolean));
-  const out=[];
-  for(const s of SUSPECTS){
-    const present=(D.names||[]).some(n=>s.re.test(n)) || (s.p&&drivers.some(d=>s.p.test(d[0])));
-    if(!present) continue;
-    const drv=s.p? drivers.filter(d=>s.p.test(d[0])) : [];
-    const tagHits=growing.filter(r=>{ if(tagBroker(r.n)) return false; const f=tagFiles(r.n); return f && f[0] && f[0][0]!=='*' && f.some(x=>(s.f&&s.f.test(x[0]))||(s.p&&s.p.test(x[1]||''))); });
-    const catHit= s.cat && cats.has(s.cat);
-    if(!tagHits.length && !catHit) continue;
-    const dates=drv.map(d=>pt((d[3]||'')+'T00:00:00')).filter(x=>!isNaN(x));
-    const oldest=dates.length? Math.min(...dates) : NaN;
-    const ageY=isNaN(oldest)? 0 : (NOW-oldest)/(365*DAY);
-    out.push({s,tagHits,catHit,drv,oldest,ageY,score:(tagHits.length?10:0)+(catHit?5:0)+(ageY>2?2:ageY>1?1:0)});
-  }
-  // File-system filters from other publishers, when a filter-manager tag grows.
-  if(cats.has('minifilter')) for(const f of thirdPartyFilters()){
-    out.push({s:{n:`${f.name}${f.company?` (${f.company})`:''}`, w:tr(`file-system filter${f.description?' — '+f.description:''}`,`filtre de fichiers${f.description?' — '+f.description:''}`)},tagHits:[],catHit:true,drv:[],oldest:NaN,ageY:0,score:6,filter:f});
-  }
-  return out.sort((a,b)=>b.score-a.score);
-}
-
-let PROG_GROWERS=[];
-function analyze(){
-  const F=[];
-  const add=(sev,title,o)=>F.push(Object.assign({sev,title,evidence:[],recs:[],conf:''},o));
-  if(!LAST){ add('info',tr('No data yet','Pas encore de données'),{hyp:tr('MemWatch has just started.','MemWatch vient de démarrer.'),recs:[tr('Come back in a few hours: analyses become reliable after about 24 hours of readings, and even more after a restart.','Reviens dans quelques heures : les analyses deviennent fiables après environ 24 h de relevés, et encore plus après un redémarrage.')]}); return F; }
-  const spanAll=(LAST.ts-S[0].ts)/H;
-  const ageKernel=NOW-LAST.bts;
-  const leakSignals=[];
-
-  /* -- 1. unattributed memory growing during a kernel session (baseline = hourly minimum, first hour after boot ignored) */
-  const young = CUR && CUR.wSpanH<24;
-  const capSev=(sev)=> young&&sev==='crit'? 'warn' : sev;
-  const capConf=(c)=> young&&c===CONF.high? CONF.medium : c;
-  const youngNote=tr('Less than 24 h of readings in this session: severity and confidence are capped until the trend is confirmed.','Moins de 24 h de relevés dans cette session : gravité et confiance plafonnées en attendant que la tendance se confirme.');
-  const advRec = PGG? tr('See “Page-by-page breakdown” below: it shows which kind of kernel memory grows.','Voir « Répartition page par page » plus bas : elle montre quel type de mémoire noyau grossit.')
-    : D.advOn? tr('Advanced measurements are on: the page-by-page breakdown appears here after the next reading (every 15 minutes).','Les mesures avancées sont activées : la répartition page par page apparaîtra ici après le prochain relevé (toutes les 15 minutes).')
-    : tr('Turn on <b>advanced measurements</b> (right-click the icon → Advanced measurements): MemWatch then separates page tables, driver-locked memory and memory given to the hypervisor by itself, like RAMMap.',"Activer les <b>mesures avancées</b> (clic droit sur l'icône → Mesures avancées) : MemWatch sépare alors lui-même tables de pages, mémoire verrouillée par les pilotes et mémoire cédée à l'hyperviseur, comme RAMMap.");
-  if(CUR && CUR.wSpanH>=6 && CUR.trNa){
-    const tn=CUR.trNa, perDay=tn.b*24, grow=tn.last-tn.first;
-    const leakDay=Math.max(0,perDay)+(CUR.trNp&&CUR.trNp.r2>=0.4?Math.max(0,CUR.trNp.b*24):0)+(CUR.trPp&&CUR.trPp.r2>=0.4?Math.max(0,CUR.trPp.b*24):0);
-    const hoursTo90= leakDay>0? (TOT*0.9-LAST.used)/leakDay*24 : Infinity;
-    const hvGrow= CUR.trHv? CUR.trHv.last-CUR.trHv.first : null;
-    const hvExplains= hvGrow!=null && grow>0 && hvGrow>=grow*0.5;
-    const stepTxt = STEPS&&STEPS.total>0 ? (STEPS.share>=0.5
-        ? tr(`Growth comes mostly in steps at certain events (${pc(STEPS.share)} of it): see “Steps” below.`,`La croissance vient surtout par paliers lors de certains événements (${pc(STEPS.share)}) : voir « Paliers » plus bas.`)
-        : tr(`Growth is mostly continuous: events explain only ${pc(STEPS.share)} of it.`,`La croissance est surtout continue : les événements n'en expliquent que ${pc(STEPS.share)}.`)) : null;
-    if(perDay>=300 && tn.r2>=0.4 && grow>=700){
-      leakSignals.push('na');
-      add(capSev((hoursTo90<5*24 || LAST.na>TOT*0.25)?'crit':'warn'),tr('“Unattributed” memory keeps growing since the kernel started','La mémoire « non attribuée » grossit en continu depuis le démarrage du noyau'),{
-        conf: capConf(tn.r2>0.75? CONF.high:CONF.medium),
-        hyp: hvExplains ? tr('Memory handed to the hypervisor (Hyper-V, virtualization-based security) grows with it: the hypervisor, or a driver that relies on it, keeps taking memory. Programs themselves are not to blame.',"La mémoire cédée à l'hyperviseur (Hyper-V, sécurité basée sur la virtualisation) grossit en même temps : l'hyperviseur, ou un pilote qui s'en sert, prend de plus en plus de mémoire. Les programmes eux-mêmes ne sont pas en cause.")
-          : tr('A kernel-side leak: a driver that does not give memory back, growing page tables, or memory handed to the hypervisor. Programs themselves are not to blame: this memory belongs to no process.',"Une fuite côté noyau : un pilote qui ne rend pas la mémoire, des tables de pages qui gonflent, ou de la mémoire cédée à l'hyperviseur. Les programmes eux-mêmes ne sont pas en cause : cette mémoire n'apparaît dans aucun processus."),
-        evidence:[
-          tr(`Baseline trend (hourly minimum, first hour after boot left out): ${go(tn.first)} → ${go(tn.last)}, ${sgn(grow,go)} in ${fmtDur(tn.spanH*H)}.`,`Tendance de la ligne de base (minimum horaire, hors première heure après le démarrage) : ${go(tn.first)} → ${go(tn.last)}, soit ${sgn(grow,go)} en ${fmtDur(tn.spanH*H)}.`),
-          tr(`Rate: ${sgn(perDay,mo)} per day (steadiness R² = ${nf2.format(tn.r2)} over ${tn.pts} hours).`,`Rythme : ${sgn(perDay,mo)} par jour (régularité R² = ${nf2.format(tn.r2)} sur ${tn.pts} heures).`),
-          LAST.na>tn.last+300? tr(`Last reading (${fmtDT(LAST.ts)}): ${go(LAST.na)} unattributed, of which about ${go(LAST.na-tn.last)} come from the programs open at that moment.`,`Dernier relevé (${fmtDT(LAST.ts)}) : ${go(LAST.na)} non attribuée, dont environ ${go(LAST.na-tn.last)} dus aux programmes ouverts à ce moment-là.`)
-            : tr(`Last reading (${fmtDT(LAST.ts)}): ${go(LAST.na)} unattributed.`,`Dernier relevé (${fmtDT(LAST.ts)}) : ${go(LAST.na)} non attribuée.`),
-          hvGrow!=null? (Math.abs(hvGrow)<150? tr(`Memory given to the hypervisor is stable (${go(CUR.trHv.last)}): it is not the cause.`,`La mémoire cédée à l'hyperviseur est stable (${go(CUR.trHv.last)}) : elle n'est pas en cause.`) : tr(`Memory given to the hypervisor: ${go(CUR.trHv.first)} → ${go(CUR.trHv.last)} (${sgn(hvGrow,mo)}).`,`Mémoire cédée à l'hyperviseur : ${go(CUR.trHv.first)} → ${go(CUR.trHv.last)} (${sgn(hvGrow,mo)}).`)) : null,
-          stepTxt,
-          isFinite(hoursTo90)&&hoursTo90>0? tr(`If the leak keeps this pace and nothing else changes, used memory would reach 90% of RAM in about ${fmtDur(hoursTo90*H)}.`,`Si la fuite garde ce rythme et que le reste ne change pas, la mémoire utilisée atteindrait 90 % de la RAM dans environ ${fmtDur(hoursTo90*H)}.`) : null,
-          CUR.logoffs? tr(`${CUR.logoffs} sign-out(s) during this period without going back to normal.`,`${CUR.logoffs} fermeture(s) de session pendant cette période sans retour à la normale.`):null,
-          CUR.fast? tr(`${CUR.fast} fast startup(s) during this session: shutting down did not reset the kernel.`,`${CUR.fast} démarrage(s) rapide(s) pendant cette session : l'arrêt n'a pas remis le noyau à zéro.`):null,
-          young? youngNote : null,
-        ].filter(Boolean),
-        recs:[
-          tr('To free the memory now: Start → Power → <b>Restart</b> (not “Shut down”, which keeps the kernel with fast startup).',"Pour libérer la mémoire tout de suite : Démarrer → Marche/Arrêt → <b>Redémarrer</b> (pas « Arrêter », qui conserve le noyau avec le démarrage rapide)."),
-          advRec,
-          growingTags(30).length? tr('Pool tags already point at a driver: see “Pool tags that grow” below.','Les tags du pool désignent déjà un pilote : voir « Tags du pool qui grossissent » plus bas.') : null,
-          tr('Update graphics (AMD and NVIDIA), audio, network and chipset drivers, from the PC manufacturer or the vendors.','Mettre à jour les pilotes graphiques (AMD et NVIDIA), audio, réseau et chipset, via le fabricant du PC ou les sites des éditeurs.'),
-          tr('Find the culprit by elimination: disable or uninstall one suspect (list below, most likely first), restart, let it run for 24 h and compare the growth rate here.','Trouver le pilote coupable par élimination : désactiver ou désinstaller un suspect (liste plus bas, le plus probable en premier), redémarrer, laisser tourner 24 h et comparer le rythme de croissance ici.'),
-        ].filter(Boolean)});
-    } else if(perDay>=120 && tn.r2>=0.3){
-      add('info',tr('“Unattributed” memory is rising slightly','La mémoire « non attribuée » augmente légèrement'),{conf:CONF.low,
-        hyp:tr('Possibly the start of a kernel-side leak, or a normal variation (cache, shared memory).',"Peut-être le début d'une fuite côté noyau, ou une variation normale (cache, mémoire partagée)."),
-        evidence:[tr(`Baseline rate: ${sgn(perDay,mo)} per day over ${fmtDur(tn.spanH*H)} (R² = ${nf2.format(tn.r2)}).`,`Rythme de la ligne de base : ${sgn(perDay,mo)} par jour sur ${fmtDur(tn.spanH*H)} (R² = ${nf2.format(tn.r2)}).`)],
-        recs:[tr('Nothing to do yet: watch how it evolves over several days.',"Rien à faire pour l'instant : surveiller l'évolution sur plusieurs jours.")]});
-    }
-  }
-  /* -- 1b. history: same pattern in previous sessions */
-  const pastLeaky=SESS.slice(0,-1).filter(g=>g.wSpanH>=12 && g.trNa && g.trNa.b*24>=300 && (g.trNa.last-g.trNa.first)>=1000);
-  if(pastLeaky.length){
-    leakSignals.push('hist');
-    add(pastLeaky.length>=2?'warn':'info',tr('The same leak pattern already happened in previous sessions',"Le même schéma de fuite s'est déjà produit dans des sessions précédentes"),{conf:pastLeaky.length>=2?CONF.high:CONF.medium,
-      hyp:tr('The leak comes back after every cold boot: the cause is permanent (an installed driver or program), not a one-off incident.','La fuite revient après chaque démarrage à froid : la cause est permanente (pilote ou logiciel installé), pas un incident ponctuel.'),
-      evidence:pastLeaky.slice(-5).map(g=>tr(`Session of ${fmtDT(g.bts)}: unattributed baseline ${go(g.trNa.first)} → ${go(g.trNa.last)} in ${fmtDur(g.trNa.spanH*H)} (${sgn(g.trNa.b*24,mo)}/day).`,`Session du ${fmtDT(g.bts)} : ligne de base non attribuée ${go(g.trNa.first)} → ${go(g.trNa.last)} en ${fmtDur(g.trNa.spanH*H)} (${sgn(g.trNa.b*24,mo)}/jour).`)),
-      recs:[tr('Look for the driver at fault (see suspects below), changing one thing at a time.',"Chercher le pilote en cause (voir les suspects ci-dessous), en ne changeant qu'une chose à la fois.")]});
-  }
-
-  /* -- 1c. page-by-page breakdown (advanced measurements) */
-  if(PGG){
-    const top=PGG.rows.filter(r=>r.g>=150 && PGG.spanH>=3);
-    const lead=top[0];
-    add(lead&&lead.g>=500?'warn':'info',tr('Page-by-page breakdown of kernel memory','Répartition page par page de la mémoire noyau'),{conf: PGG.spanH>=12? CONF.high : CONF.medium,
-      hyp: lead? (PG_HYP[lead.k]||tr(`The “${lead.l}” category grows the most.`,`La catégorie « ${lead.l} » est celle qui grossit le plus.`))
-        : tr('No kernel memory category is growing much so far.',"Aucune catégorie de mémoire noyau ne grossit beaucoup pour l'instant."),
-      evidence:[tr(`${PGG.n} reading(s), from ${fmtDT(PGG.a.ts)} to ${fmtDT(PGG.b.ts)}.`,`${PGG.n} relevé(s), du ${fmtDT(PGG.a.ts)} au ${fmtDT(PGG.b.ts)}.`)]
-        .concat(PGG.rows.filter(r=>r.cur>=50||Math.abs(r.g)>=50).slice(0,8).map(r=>`${r.l}${tr(': ',' : ')}${mo(r.cur)}${PGG.n>1?` (${sgn(r.g,mo)})`:''}`)),
-      recs: lead? [lead.k==='np'||lead.k==='pp'? tr('Pool tags (below) name the driver.','Les tags du pool (plus bas) désignent le pilote.') : tr('Test the suspects below one at a time and watch whether this category stops growing.','Tester les suspects ci-dessous un par un et regarder si cette catégorie cesse de grossir.')] : []});
-  } else if(D.advOn && ADV.ok===false){
-    add('info',tr('Advanced measurements fail','Les mesures avancées échouent'),{conf:'',hyp:tr('The helper runs but Windows refused the page-by-page query.','Le module tourne, mais Windows a refusé la requête page par page.'),
-      evidence:[tr(`Last attempt ${ADV.t||'?'}: ${ADV.err||'?'}`,`Dernier essai ${ADV.t||'?'} : ${ADV.err||'?'}`)],
-      recs:[tr('Export the data for Claude: the error is in memwatch.log.',"Exporter les données pour Claude : l'erreur est dans memwatch.log.")]});
-  }
-
-  /* -- 2. kernel pools */
-  const tagsOk = PT.length>0;
-  const poolRec = growingTags(30).length? tr('Pool tags name the driver: see “Pool tags that grow” below.','Les tags du pool désignent le pilote : voir « Tags du pool qui grossissent » plus bas.')
-    : tagsOk? tr('MemWatch follows pool tags every 15 minutes: the driver will show up under “Pool tags that grow” once the trend is clear.','MemWatch suit les tags du pool toutes les 15 minutes : le pilote apparaîtra dans « Tags du pool qui grossissent » dès que la tendance sera nette.')
-    : tr('Identify the driver with <b>PoolMon</b> (Windows Driver Kit): run <code>poolmon -b</code> as administrator, note the top “tags” (Bytes column) and find which driver they belong to (<code>findstr /m /l TAG C:\\Windows\\System32\\drivers\\*.sys</code>).','Identifier le pilote avec <b>PoolMon</b> (Windows Driver Kit) : lancer <code>poolmon -b</code> en administrateur, noter les « tags » en tête de liste (colonne Bytes) et chercher à quel pilote ils correspondent (<code>findstr /m /l TAG C:\\Windows\\System32\\drivers\\*.sys</code>).');
-  if(LAST.np>=1024 || (CUR&&CUR.trNp&&CUR.trNp.b*24>=80&&CUR.trNp.r2>=0.4&&CUR.wSpanH>=6)){
-    const perDay=CUR&&CUR.trNp? CUR.trNp.b*24 : 0;
-    const growing=CUR&&CUR.trNp&&perDay>=80&&CUR.trNp.r2>=0.4&&CUR.wSpanH>=6;
-    if(growing) leakSignals.push('np');
-    add(LAST.np>=2048||growing?'warn':'info',tr('High non-paged pool','Pool non paginé élevé')+(growing?tr(' and growing',' et en croissance'):''),{conf:capConf(growing?CONF.medium:CONF.low),
-      hyp:tr('The non-paged pool is driver kernel memory that can never be moved to the page file. Above about 1 GB, or if it keeps growing, a driver (often network, audio, security filter or graphics) is not releasing what it allocates.',"Le pool non paginé est la mémoire noyau des pilotes, qui ne peut jamais être déplacée vers le fichier d'échange. Au-delà d'environ 1 Go, ou s'il grossit sans arrêt, un pilote (souvent réseau, audio, filtre de sécurité ou graphique) ne rend pas ce qu'il alloue."),
-      evidence:[tr(`Currently ${mo(LAST.np)} (usually 200 to 800 MB).`,`Actuellement ${mo(LAST.np)} (habituellement 200 à 800 Mo).`), growing?tr(`Baseline rate: ${sgn(perDay,mo)} per day (R² = ${nf2.format(CUR.trNp.r2)}).`,`Rythme de la ligne de base : ${sgn(perDay,mo)} par jour (R² = ${nf2.format(CUR.trNp.r2)}).`):null].filter(Boolean),
-      recs:[poolRec,tr('Update or uninstall the matching driver.','Mettre à jour ou désinstaller le pilote correspondant.')]});
-  }
-  if(LAST.ppv>=2048 || (CUR&&CUR.trPp&&CUR.trPp.b*24>=150&&CUR.trPp.r2>=0.5&&CUR.wSpanH>=6)){
-    add('info',tr('Large paged pool','Pool paginé important'),{conf:CONF.low,
-      hyp:tr('The paged pool is used by the kernel, the registry and drivers. It can grow with many open handles or a driver leak.','Le pool paginé sert au noyau, au registre et aux pilotes. Il peut grossir avec beaucoup de handles ouverts ou une fuite de pilote.'),
-      evidence:[tr(`Total paged pool: ${mo(LAST.ppv)} (${mo(LAST.pp)} in RAM).`,`Pool paginé total : ${mo(LAST.ppv)} (dont ${mo(LAST.pp)} en RAM).`), CUR&&CUR.trPp?tr(`Baseline rate: ${sgn(CUR.trPp.b*24,mo)} per day.`,`Rythme de la ligne de base : ${sgn(CUR.trPp.b*24,mo)} par jour.`):null].filter(Boolean),
-      recs:[tr('Check in the Processes tab whether a program’s handle count keeps increasing.',"Regarder dans l'onglet Processus si le nombre de handles d'un programme augmente sans cesse."),poolRec]});
-  }
-
-  /* -- 2b. pool tags that grow */
-  {
-    const g=growingTags(30);
-    if(g.length){
-      leakSignals.push('tags');
-      const top=g[0];
-      add(top.g>=200?'warn':'info',tr('Pool tags that grow','Tags du pool qui grossissent'),{conf:capConf(PTG.spanH>=12&&top.r2!=null&&top.r2>=0.8?CONF.high:CONF.medium),
-        hyp:tr(`Every driver labels its kernel allocations with a 4-letter tag. The tag ${tagLabel(top.n)} grows the most: its owner is the first suspect.`,`Chaque pilote étiquette ses allocations noyau avec un tag de 4 lettres. Le tag ${tagLabel(top.n)} est celui qui grossit le plus : son propriétaire est le premier suspect.`),
-        evidence:g.slice(0,6).map(r=>tr(`${tagLabel(r.n)}: ${sgn(r.g,mo)} in ${fmtDur(r.spanH*H)} (${r.nonPaged?'non-paged':'paged'}, ${mo(r.cur)} now${r.r2!=null?`, R² ${nf2.format(r.r2)}`:''})${tagInfo(r.n)?' · '+tagInfo(r.n):''}.`,`${tagLabel(r.n)} : ${sgn(r.g,mo)} en ${fmtDur(r.spanH*H)} (${r.nonPaged?'non paginé':'paginé'}, ${mo(r.cur)} actuellement${r.r2!=null?`, R² ${nf2.format(r.r2)}`:''})${tagInfo(r.n)?' · '+tagInfo(r.n):''}.`)),
-        recs:[tr('Update the driver that owns the tag; if it keeps growing, disable or uninstall it and compare after a restart.','Mettre à jour le pilote propriétaire du tag ; si ça continue, le désactiver ou le désinstaller et comparer après un redémarrage.'),
-              tr('A tag can appear in several files: the one from the vendor you suspect (graphics, audio, network…) is the likely owner.',"Un tag peut apparaître dans plusieurs fichiers : celui de l'éditeur suspecté (graphique, audio, réseau…) est le propriétaire probable.")]});
-    } else if(D.ptStatus==='denied' && !PT.length){
-      add('info',tr('Pool tags need administrator rights on this PC','Les tags du pool demandent les droits administrateur sur ce PC'),{conf:'',
-        hyp:tr('Windows refuses to list pool tags to normal programs here.','Windows refuse ici de lister les tags du pool aux programmes ordinaires.'),
-        recs:[tr('Turn on advanced measurements (right-click the icon → Advanced measurements): the helper then reads the tags too.',"Activer les mesures avancées (clic droit sur l'icône → Mesures avancées) : le module lit alors aussi les tags.")]});
-    }
-  }
-
-  /* -- 2c. steps at events */
-  if(STEPS){
-    const sig=STEPS.fams.filter(x=>x.sig).sort((a,b)=>b.sum-a.sum);
-    for(const x of sig){
-      const kernel=x.f.k!=='proc';
-      add(kernel&&STEPS.total>0&&x.sum>=STEPS.total*0.4?'warn':'info',tr(`Unattributed memory steps up at each ${x.f.l}`,`La mémoire non attribuée fait un palier à chaque ${x.f.l}`),{conf:capConf(x.n>=4?CONF.high:CONF.medium),
-        hyp: kernel? tr('Memory taken at these moments is not given back: the driver handling them (graphics for displays and wake-up, network for network changes) is the first suspect.',"La mémoire prise à ces moments-là n'est pas rendue : le pilote qui les gère (graphique pour les écrans et la sortie de veille, réseau pour les changements de réseau) est le premier suspect.")
-          : tr('Large programs map shared memory and page tables: normal while they run. It becomes a leak only if the memory stays after they are closed.',"Les gros programmes utilisent de la mémoire partagée et des tables de pages : c'est normal tant qu'ils tournent. Ça devient une fuite seulement si la mémoire reste après leur fermeture."),
-        evidence:[tr(`${x.n} occurrence(s) in this session, average jump ${sgn(x.mean,mo)} (usual 30-minute variation: ±${mo(STEPS.noise)}).`,`${x.n} occurrence(s) dans cette session, saut moyen ${sgn(x.mean,mo)} (variation habituelle sur 30 min : ±${mo(STEPS.noise)}).`),
-                  STEPS.total>0? tr(`Together: ${sgn(x.sum,mo)}, i.e. ${pc(Math.min(1,Math.max(0,x.sum/STEPS.total)))} of the growth of the session.`,`Au total : ${sgn(x.sum,mo)}, soit ${pc(Math.min(1,Math.max(0,x.sum/STEPS.total)))} de la croissance de la session.`) : null]
-                 .concat(x.ds.slice(-4).map(d=>`${fmtDT(d.ts)}${d.e.d?' · '+evDetail(d.e):''} : ${sgn(d.d,mo)}`)).filter(Boolean),
-        recs: kernel? [x.f.k==='net'? tr('Update the network (Wi-Fi, Ethernet, VPN) drivers first.','Mettre à jour en priorité les pilotes réseau (Wi-Fi, Ethernet, VPN).') : tr('Update the graphics drivers (both GPUs on a laptop) first.','Mettre à jour en priorité les pilotes graphiques (les deux cartes sur un portable).')] : []});
-    }
-  }
-
-  /* -- 2d. handles of the whole system */
-  if(CUR&&CUR.trH&&CUR.wSpanH>=6){
-    const perDay=CUR.trH.b*24;
-    if(perDay>=20000 && CUR.trH.r2>=0.5){
-      add('info',tr('The total number of handles keeps rising','Le nombre total de handles ne cesse de monter'),{conf:capConf(CUR.trH.r2>=0.8?CONF.high:CONF.medium),
-        hyp:tr('Handles (open files, keys, events…) live in the paged pool: when their number only goes up, a program or a service forgets to close them.',"Les handles (fichiers, clés, événements ouverts…) vivent dans le pool paginé : quand leur nombre ne fait que monter, un programme ou un service oublie de les refermer."),
-        evidence:[tr(`${nf0.format(CUR.trH.first)} → ${nf0.format(CUR.trH.last)} handles (baseline), ${sgn(perDay,nf0.format)} per day.`,`${nf0.format(CUR.trH.first)} → ${nf0.format(CUR.trH.last)} handles (ligne de base), ${sgn(perDay,nf0.format)} par jour.`),
-          tr('Biggest holders now: ','Plus gros détenteurs actuellement : ')+(LAST.p||[]).filter(a=>!IGNORE_GROWTH.test(a[0])).sort((a,b)=>b[4]-a[4]).slice(0,4).map(a=>`${a[0]} ${nf0.format(a[4])}`).join(', ')+'.'],
-        recs:[tr('Processes tab → “Handles” measure: the line that climbs steadily is the culprit; restart that program or service.',"Onglet Processus → mesure « Handles » : la courbe qui monte régulièrement désigne le coupable ; relancer ce programme ou ce service.")]});
-    }
-  }
-
-  /* -- 3. commit charge */
-  const cr=LAST.com/LAST.lim;
-  if(cr>=0.8){
-    add(cr>=0.9?'crit':'warn',tr('Committed memory close to the limit','Mémoire validée proche de la limite'),{conf:CONF.high,
-      hyp:tr('When the limit is reached, Windows refuses new allocations: programs crash or report “out of memory”.','Quand la limite est atteinte, Windows refuse de nouvelles allocations : les programmes plantent ou affichent « mémoire insuffisante ».'),
-      evidence:[tr(`${go(LAST.com)} committed out of a ${go(LAST.lim)} limit (${pc(cr)}).`,`${go(LAST.com)} validés sur une limite de ${go(LAST.lim)} (${pc(cr)}).`)],
-      recs:[tr('Close the programs that reserve the most (Processes tab, “Committed” measure).',"Fermer les programmes qui réservent le plus (onglet Processus, mesure « Mémoire validée »)."),tr('Restart if unattributed memory is high.','Redémarrer si la mémoire non attribuée est élevée.'),tr('Let Windows manage the page file size.',"Laisser Windows gérer la taille du fichier d'échange.")]});
-  }
-  if(LAST.com>LAST.used*2.2 && LAST.com>TOT*0.9){
-    const top=(LAST.p||[]).slice().sort((a,b)=>b[2]-a[2]).slice(0,5);
-    const outside=LAST.com-LAST.pcom;
-    add('warn',tr('Lots of committed memory that is not in RAM',"Beaucoup de mémoire validée qui n'est pas en RAM"),{conf:CONF.medium,
-      hyp: outside>4096? tr('A large part of committed memory belongs to no process: shared memory sections created by drivers (often graphics) or by the kernel.',"Une grande partie de la mémoire validée n'appartient à aucun processus : sections de mémoire partagée créées par des pilotes (souvent graphiques) ou par le noyau.") : tr('One or more programs reserved a lot of memory they do not actively use: it goes to the page file. Often the sign of a leak in a program.',"Un ou plusieurs programmes ont réservé beaucoup de mémoire qu'ils n'utilisent pas activement : elle part dans le fichier d'échange. Souvent le signe d'une fuite dans un programme."),
-      evidence:[tr(`Committed ${go(LAST.com)} versus ${go(LAST.used)} actually in RAM.`,`Validée ${go(LAST.com)} contre ${go(LAST.used)} réellement en RAM.`), tr(`Committed by processes: ${go(LAST.pcom)} · outside processes: ${go(Math.max(0,outside))}.`,`Validée par les processus : ${go(LAST.pcom)} · hors processus : ${go(Math.max(0,outside))}.`), top.length?tr('Biggest reservers: ','Plus gros réservataires : ')+top.map(a=>`${a[0]} (${mo(a[2])})`).join(', ')+'.':null].filter(Boolean),
-      recs:[tr('Restart the programs at the top of the list and check whether committed memory drops.','Redémarrer les programmes en tête de liste et voir si la mémoire validée baisse.'), outside>4096?tr('Update graphics drivers: they are the first suspects for shared memory outside processes.','Mettre à jour les pilotes graphiques : ils sont les premiers suspects pour la mémoire partagée hors processus.'):tr('If a program keeps a committed memory that only grows, update it or report it to its publisher.',"Si un programme garde une mémoire validée qui ne fait que croître, le mettre à jour ou le signaler à son éditeur.")]});
-  }
-
-  /* -- 4. growing processes */
-  {
-    const t1=LAST.ts, t0=Math.max(t1-24*H, CUR? CUR.start : t1-24*H);
-    const pts=inRange(t0,t1);
-    if(pts.length>=20 && (t1-t0)>=4*H){
-      const names=new Set(); pts.forEach(s=>Object.keys(s.pm).forEach(n=>names.add(n)));
-      const growers=[], handleLeaks=[];
-      for(const n of names){
-        if(IGNORE_GROWTH.test(n)) continue;
-        const sub=pts.filter(s=>s.pm[n]); if(sub.length<pts.length*0.6 || sub.length<10) continue;
-        const r=trend(sub,s=>s.pm[n][1]);
-        if(r && r.b>0 && r.r2>=0.6){ const g=r.b*r.spanH; if(g>=400) growers.push({n,g,b:r.b,r2:r.r2,cur:sub[sub.length-1].pm[n][1],cnt:sub[sub.length-1].pm[n][3]}); }
-        const rh=trend(sub,s=>s.pm[n][4]);
-        if(rh && rh.b>0 && rh.r2>=0.7 && rh.b*rh.spanH>=5000) handleLeaks.push({n,g:rh.b*rh.spanH,cur:sub[sub.length-1].pm[n][4]});
-      }
-      growers.sort((a,b)=>b.g-a.g); handleLeaks.sort((a,b)=>b.g-a.g);
-      PROG_GROWERS=growers;
-      if(growers.length){
-        leakSignals.push('proc');
-        add(growers[0].g>=1500?'warn':'info',tr('Some programs grow steadily','Des programmes grossissent régulièrement'),{conf:growers[0].r2>0.8?CONF.high:CONF.medium,
-          hyp:tr('Steady growth over hours that never comes back down is typical of a memory leak in the program (or a tab / extension in a browser).',"Une croissance régulière sur des heures, sans redescendre, est typique d'une fuite mémoire dans le programme (ou d'un onglet / d'une extension pour un navigateur)."),
-          evidence:growers.slice(0,6).map(x=>tr(`${x.n}: ${sgn(x.g,mo)} in ${fmtDur(t1-t0)} (${sgn(x.b,mo)}/h, R² ${nf1.format(x.r2)}), ${mo(x.cur)} now${x.cnt>1?` across ${x.cnt} processes`:''}.`,`${x.n} : ${sgn(x.g,mo)} en ${fmtDur(t1-t0)} (${sgn(x.b,mo)}/h, R² ${nf1.format(x.r2)}), ${mo(x.cur)} actuellement${x.cnt>1?` sur ${x.cnt} processus`:''}.`)),
-          recs:[tr('Closing and reopening the program frees that memory.','Fermer puis relancer le programme concerné libère cette mémoire.'),tr('For a browser: its own task manager (Shift + Esc in Chrome, Vivaldi or Edge) shows which tab or extension grows.','Pour un navigateur : le Gestionnaire des tâches du navigateur (Maj + Échap dans Chrome, Vivaldi ou Edge) montre quel onglet ou quelle extension grossit.'),tr('Update the program; if it persists, report it to its publisher.',"Mettre à jour le programme ; si ça persiste, le signaler à son éditeur.")]});
-      }
-      if(handleLeaks.length){
-        leakSignals.push('handles');
-        add('info',tr('Handle count rising continuously','Nombre de handles en hausse continue'),{conf:CONF.medium,
-          hyp:tr('A program that opens handles (files, registry keys, events…) without closing them makes kernel pools grow.','Un programme qui ouvre des handles (fichiers, clés de registre, événements…) sans les refermer fait grossir les pools du noyau.'),
-          evidence:handleLeaks.slice(0,5).map(x=>tr(`${x.n}: +${nf0.format(x.g)} handles (${nf0.format(x.cur)} now).`,`${x.n} : +${nf0.format(x.g)} handles (${nf0.format(x.cur)} actuellement).`)),
-          recs:[tr('Restart the program; update it if it happens again.','Relancer le programme concerné ; le mettre à jour si ça se répète.')]});
-      }
-    }
-  }
-
-  /* -- 5. dwm */
-  const dwm=LAST.pm['dwm'];
-  if(dwm && dwm[1]>=700){
-    add('warn',tr('The window manager (dwm.exe) uses a lot of memory','Le gestionnaire de fenêtres (dwm.exe) utilise beaucoup de mémoire'),{conf:CONF.medium,
-      hyp:tr('dwm.exe draws every window. Above a few hundred MB, it is almost always a graphics driver leak (common on PCs with two GPUs).',"dwm.exe dessine toutes les fenêtres. Au-delà de quelques centaines de Mo, c'est presque toujours une fuite du pilote graphique (fréquent sur les PC à deux cartes graphiques)."),
-      evidence:[tr(`dwm.exe: ${mo(dwm[1])} private RAM (normal: 100 to 300 MB).`,`dwm.exe : ${mo(dwm[1])} en RAM privée (normal : 100 à 300 Mo).`)],
-      recs:[tr('Signing out and back in restarts dwm.exe and frees this memory.','Fermer puis rouvrir la session relance dwm.exe et libère cette mémoire.'),tr('Update the AMD and NVIDIA graphics drivers.','Mettre à jour les pilotes graphiques AMD et NVIDIA.')]});
-  }
-
-  /* -- 6. effect of restarts and sign-outs */
-  const reboots=[];
-  for(let i=1;i<SESS.length;i++){ const a=SESS[i-1], b=SESS[i]; if(a.spanH<1) continue; reboots.push({at:b.bts, before:a.tail.used, after:b.head.used, naB:a.tail.na, naA:b.head.na}); }
-  if(reboots.length){
-    add('info',tr('Effect of full restarts','Effet des redémarrages complets'),{conf:CONF.high,
-      hyp:tr('Comparing memory right before and right after a cold boot shows how much the leak had accumulated.','Comparer la mémoire juste avant et juste après un démarrage à froid montre combien la fuite avait accumulé.'),
-      evidence:reboots.slice(-4).map(x=>tr(`${fmtDT(x.at)}: used ${go(x.before)} → ${go(x.after)}, unattributed ${go(x.naB)} → ${go(x.naA)}.`,`${fmtDT(x.at)} : utilisée ${go(x.before)} → ${go(x.after)}, non attribuée ${go(x.naB)} → ${go(x.naA)}.`)),recs:[]});
-  }
-  const lo=[];
-  for(const e of EV){ if(e.k!=='logoff') continue; const on=EV.find(x=>x.k==='logon'&&x.ts>e.ts&&x.ts-e.ts<12*H); if(!on) continue;
-    const b=windowVals(S,e.ts-20*6e4,e.ts,s=>s.na), a=windowVals(S,on.ts+2*6e4,on.ts+30*6e4,s=>s.na);
-    const bp=windowVals(S,e.ts-20*6e4,e.ts,s=>s.priv), ap=windowVals(S,on.ts+2*6e4,on.ts+30*6e4,s=>s.priv);
-    if(b.length&&a.length) lo.push({ts:e.ts,naB:median(b),naA:median(a),pB:median(bp),pA:median(ap)}); }
-  if(lo.length){
-    const x=lo.slice(-4); const kernelStays=x.every(v=>v.naA>v.naB*0.8);
-    add('info',tr('Effect of signing out','Effet des fermetures de session'),{conf:CONF.high,
-      hyp: kernelStays? tr('Signing out frees program memory but not unattributed memory: what grows lives in the kernel, not in your session.',"Fermer la session libère la mémoire des programmes mais pas la mémoire non attribuée : ce qui grossit vit dans le noyau, pas dans ta session.") : tr('Signing out lowers unattributed memory: part of it comes from session-bound components (graphics driver, dwm, shared memory).',"Fermer la session fait baisser la mémoire non attribuée : une partie vient d'éléments liés à la session (pilote graphique, dwm, mémoire partagée)."),
-      evidence:x.map(v=>tr(`${fmtDT(v.ts)}: programs ${go(v.pB)} → ${go(v.pA)}, unattributed ${go(v.naB)} → ${go(v.naA)}.`,`${fmtDT(v.ts)} : processus ${go(v.pB)} → ${go(v.pA)}, non attribuée ${go(v.naB)} → ${go(v.naA)}.`)),recs:[]});
-  }
-
-  /* -- 7. fast startup and kernel age */
-  const fastTotal=EV.filter(e=>e.k==='boot_fast').length;
-  if(FAST===1 || fastTotal){
-    add((leakSignals.length&&fastTotal)?'warn':'info',tr('Windows fast startup is on','Le démarrage rapide de Windows est actif'),{conf:CONF.high,
-      hyp:tr('With fast startup, “Shut down” hibernates the kernel and drivers instead of closing them. Kernel-side leaks therefore survive shutdowns: only “Restart” resets everything.',"Avec le démarrage rapide, « Arrêter » met le noyau et les pilotes en veille prolongée au lieu de les fermer. Les fuites côté noyau survivent donc aux arrêts : seul « Redémarrer » remet tout à zéro."),
-      evidence:[fastTotal?tr(`${fastTotal} fast startup(s) recorded.`,`${fastTotal} démarrage(s) rapide(s) enregistré(s).`):null, CUR&&CUR.fast?tr(`The current kernel has already gone through ${CUR.fast} shutdown(s) / power-on(s) without being reset.`,`Le noyau actuel a déjà traversé ${CUR.fast} arrêt(s) / rallumage(s) sans être réinitialisé.`):null, FAST===1?tr('The setting is on in Windows.','Réglage actif dans Windows.'):null].filter(Boolean),
-      recs:[tr('Use “Restart” when memory is high.','Utiliser « Redémarrer » quand la mémoire est haute.'),tr('Or turn fast startup off: Control Panel → Power Options → “Choose what the power buttons do” → “Change settings that are currently unavailable” → untick “Turn on fast startup”.',"Ou désactiver le démarrage rapide : Panneau de configuration → Options d'alimentation → « Choisir l'action des boutons d'alimentation » → « Modifier des paramètres actuellement non disponibles » → décocher « Activer le démarrage rapide ».")]});
-  }
-  if(ageKernel>7*DAY){
-    add(leakSignals.length?'warn':'info',tr('The kernel has not been restarted for a long time',"Le noyau n'a pas été redémarré depuis longtemps"),{conf:CONF.high,
-      hyp:tr('The longer the kernel runs, the more time a small driver leak has to accumulate.',"Plus le noyau tourne longtemps, plus une petite fuite de pilote a le temps de s'accumuler."),
-      evidence:[tr(`Last cold boot: ${fmtDTlong(LAST.bts)} (${fmtDur(ageKernel)} ago).`,`Dernier démarrage à froid : ${fmtDTlong(LAST.bts)} (il y a ${fmtDur(ageKernel)}).`)],
-      recs:[tr('Restart (not just shut down) at least once a week.','Redémarrer (et pas seulement arrêter) au moins une fois par semaine.')]});
-  }
-
-  /* -- 8. memory pressure */
-  {
-    const pts=inRange(LAST.ts-7*DAY,LAST.ts); const low=pts.filter(s=>s.avail<s.tot*0.1).length;
-    if(pts.length>=60 && low/pts.length>=0.05){
-      add(low/pts.length>=0.2?'crit':'warn',tr('Available memory is often very low','La mémoire disponible est souvent très basse'),{conf:CONF.high,
-        hyp:tr('Below 10% available memory, Windows empties its cache and uses the page file: the PC slows down.',"Sous 10 % de mémoire disponible, Windows vide son cache et utilise le fichier d'échange : le PC ralentit."),
-        evidence:[tr(`Less than 10% available during ${pc(low/pts.length)} of the readings over the last 7 days.`,`Moins de 10 % disponible pendant ${pc(low/pts.length)} du temps relevé sur les 7 derniers jours.`)],
-        recs:[tr('Deal with the leaks detected above first.',"Traiter d'abord les fuites détectées ci-dessus."),tr('Close unused programs.','Fermer les programmes inutilisés.')]});
-    }
-    if(LAST.mod>=1536){
-      add('info',tr('Many modified pages waiting','Beaucoup de pages modifiées en attente'),{conf:CONF.medium,
-        hyp:tr('These pages wait to be written to the page file. A high, lasting value often goes with committed memory far above RAM.',"Ces pages attendent d'être écrites dans le fichier d'échange. Une valeur haute et durable va souvent avec une mémoire validée très supérieure à la RAM."),
-        evidence:[tr(`Modified pages: ${mo(LAST.mod)}.`,`Pages modifiées : ${mo(LAST.mod)}.`)],recs:[]});
-    }
-  }
-
-  /* -- 9. browsers and web apps */
-  {
-    const groups={};
-    for(const a of (LAST.p||[])){ if(BROWSERS.test(a[0])){ groups[a[0]]=(groups[a[0]]||0)+a[1]; } }
-    const tot=Object.values(groups).reduce((x,y)=>x+y,0);
-    const names=Object.keys(groups);
-    if(tot>=2500){
-      add('info',tr('Browsers and web apps take a good share of RAM','Les navigateurs et applications web occupent une bonne part de la RAM'),{conf:CONF.high,
-        hyp:tr('Every tab, extension and web app (Claude, WebView2…) has its own processes.','Chaque onglet, extension et application web (Claude, WebView2…) a ses propres processus.'),
-        evidence:[tr('Total: ','Total : ')+go(tot)+' — '+names.sort((a,b)=>groups[b]-groups[a]).map(n=>`${n} ${mo(groups[n])}`).join(', ')+'.'],
-        recs:[(groups.chrome&&groups.vivaldi)?tr('Chrome and Vivaldi are open at the same time: closing one easily frees 1 to 2 GB.','Chrome et Vivaldi sont ouverts en même temps : en fermer un libère facilement 1 à 2 Go.'):tr('Close unused tabs or turn on tab sleeping.','Fermer les onglets inutilisés ou activer la mise en veille des onglets.')]});
-    }
-  }
-
-  /* -- 10. suspects with a clue, most likely first (nothing listed without evidence) */
-  if(leakSignals.some(x=>x==='na'||x==='np'||x==='hist'||x==='tags')){
-    const ranked=rankSuspects();
-    if(ranked.length){
-      const filters=ranked.filter(x=>x.filter), direct=ranked.filter(x=>x.tagHits.length);
-      add('info',tr('Components to check first','Composants à vérifier en premier'),{conf: direct.length? CONF.medium : CONF.low,
-        hyp: direct.length? tr(`A growing pool tag is found in the driver of ${direct[0].s.n}: start there.`,`Un tag du pool en croissance se trouve dans le pilote de ${direct[0].s.n} : commencer par lui.`)
-          : filters.length? tr('The growing tag is allocated by the filter manager on behalf of a file-system filter. These filters come from other publishers than Microsoft: one of them is the likely culprit.','Le tag qui grossit est alloué par le gestionnaire de filtres pour le compte d\'un « filtre de fichiers ». Ces filtres viennent d\'autres éditeurs que Microsoft : l\'un d\'eux est le coupable probable.')
-          : tr('The growing tag is allocated on behalf of this kind of driver, and these installed components add one.','Le tag qui grossit est alloué pour le compte de ce type de pilote, et ces composants installés en ajoutent un.'),
-        evidence:ranked.map(x=>{
-          if(x.filter) return tr(`${x.s.n}: ${x.s.w} (altitude ${x.filter.altitude||'?'}${x.filter.file?', '+x.filter.file:''}).`,`${x.s.n} : ${x.s.w} (altitude ${x.filter.altitude||'?'}${x.filter.file?', '+x.filter.file:''}).`);
-          const age=isNaN(x.oldest)? '' : tr(` · oldest driver: ${new Date(x.oldest).toLocaleDateString(LOC)}`,` · pilote le plus ancien : ${new Date(x.oldest).toLocaleDateString(LOC)}`);
-          const why=x.tagHits.length? tr(` · ★ growing tag ${x.tagHits.map(r=>tagLabel(r.n)).join(', ')} found in its driver`,` · ★ tag en croissance ${x.tagHits.map(r=>tagLabel(r.n)).join(', ')} trouvé dans son pilote`)
-            : tr(' · adds a driver of the kind that owns the growing tag',' · ajoute un pilote du type qui possède le tag en croissance');
-          return `${x.s.n}${tr(': ',' : ')}${x.s.w}${age}${why}.`; }),
-        recs:[tr('Test one at a time, from the top: update it first; if the tag keeps growing, disable or uninstall it, restart, and compare the growth of the tag in MemWatch after a few hours.','Tester un à la fois, en partant du haut : d\'abord le mettre à jour ; si le tag continue de grossir, le désactiver ou le désinstaller, redémarrer, puis comparer la croissance du tag dans MemWatch après quelques heures.'),
-              tr('Export the data for Claude (right-click the icon): the export lists every driver and filter with its version.',"Exporter les données pour Claude (clic droit sur l'icône) : l'export contient la liste et la version de tous les pilotes et filtres.")]});
-    }
-  }
-
-  /* -- 11. data volume */
-  if(spanAll<24){
-    add('info',tr('Still collecting','Collecte encore jeune'),{conf:'',
-      hyp:tr(`${fmtDur(spanAll*H)} of readings so far. Trends become reliable after about 24 h, and before/after comparisons after a full restart. Until then, severity and confidence are capped.`,`${fmtDur(spanAll*H)} de relevés pour l'instant. Les tendances deviennent fiables après environ 24 h, et la comparaison avant/après après un redémarrage complet. D'ici là, gravité et confiance sont plafonnées.`),recs:[]});
-  }
-  if(!F.some(f=>f.sev==='crit'||f.sev==='warn')){
-    add('ok',tr('Nothing abnormal detected so far',"Rien d'anormal détecté pour le moment"),{conf:'',hyp:tr('No suspicious growth of kernel memory, pools or programs over the analysed period.',"Aucune croissance suspecte de la mémoire noyau, des pools ou des programmes sur la période analysée."),recs:[]});
-  }
-  const order={crit:0,warn:1,info:2,ok:3};
-  F.sort((a,b)=>order[a.sev]-order[b.sev]);
-  F.signals=leakSignals;
-  return F;
-}
-const FINDINGS = analyze();
-
 
 /* ---- correlation: does the leak advance faster while something runs or is plugged in? */
 function correlation(){
@@ -945,178 +550,10 @@ function gpuGrowth(){
   return {t,g:t.last-t.first,cur:b.gsh,adapters,procs:(b.gp||[]),spanH:(b.ts-a.ts)/H};
 }
 const GPUG = gpuGrowth();
-const INTEGRATED_GPU=/(Radeon\(TM\)|Radeon Graphics|Radeon \d{3}M|Vega|Intel|UHD|Iris|Arc\(TM\) Graphics|Adreno)/i;
-const gpuVendor = n => /amd|radeon/i.test(n)? 'AMD' : /nvidia|geforce|rtx|gtx/i.test(n)? 'NVIDIA' : /intel|iris|uhd|arc/i.test(n)? 'Intel' : '';
-function gpuAdvice(name){
-  const v=gpuVendor(name||'');
-  return tr(`Update the ${name||'graphics'} driver${v?` (from the PC maker's support site, or ${v}'s)`:''}, restart and check here that the growth stops.`,
-            `Mettre à jour le pilote ${name||'graphique'}${v?` (site d'assistance du fabricant du PC, ou celui d'${v==='AMD'||v==='Intel'?'':'e '}${v})`:''}, redémarrer et vérifier ici que la croissance s'arrête.`.replace("d'e ","de "));
-}
-const MUX_TIP=tr('Decisive test on a laptop with two graphics chips: switch to “dedicated GPU” mode for a day (Lenovo Vantage, Armoury Crate, MSI Center… or the BIOS; a restart is needed). The integrated chip is then off: if the growth stops, it was its driver.',
-                 "Test décisif sur un portable à deux puces graphiques : passer en mode « GPU dédié » pendant une journée (Lenovo Vantage, Armoury Crate, MSI Center… ou le BIOS ; redémarrage nécessaire). La puce intégrée est alors coupée : si la croissance s'arrête, c'était son pilote.");
-
-function buildVerdict(){
-  if(!LAST) return null;
-  const bad=FINDINGS.filter(f=>f.sev==='crit'||f.sev==='warn');
-  const sev= FINDINGS.some(f=>f.sev==='crit')? 'crit' : bad.length? 'warn' : 'ok';
-  const V={sev,title:'',lines:[],next:[],also:[]};
-  // Programs that leak on their own (browsers…): said apart, in one line each.
-  PROG_GROWERS.filter(x=>x.g>=800).slice(0,2).forEach(x=>V.also.push(tr(`${x.n} grew by ${mo(x.g)} in 24 h (${mo(x.cur)} now): a leak inside this program, not in Windows.${/vivaldi|chrome|brave|msedge|opera|firefox/i.test(x.n)?' Shift+Esc in the browser shows the tab or extension at fault.':' Restarting it frees the memory.'}`,
-    `${x.n} a pris ${mo(x.g)} en 24 h (${mo(x.cur)} actuellement) : une fuite dans ce programme, pas dans Windows.${/vivaldi|chrome|brave|msedge|opera|firefox/i.test(x.n)?' Maj+Échap dans le navigateur montre l\'onglet ou l\'extension en cause.':' Le relancer libère la mémoire.'}`)));
-  if(sev==='ok' || !CUR){
-    V.title= sev==='ok'? tr('No memory leak detected','Aucune fuite de mémoire détectée') : bad[0].title;
-    V.lines.push(tr(`Memory used: ${go(LAST.used)} of ${go(LAST.tot)}.`,`Mémoire utilisée : ${go(LAST.used)} sur ${go(LAST.tot)}.`)+(sev==='ok'?tr(' Nothing grows abnormally over the analysed period.',' Rien ne grossit anormalement sur la période analysée.'):''));
-    return V;
-  }
-  const sig=FINDINGS.signals||[];
-  const g=growingTags(30), top=g[0];
-  const trNa= CUR.trNa&&CUR.wSpanH>=6? CUR.trNa : null;
-  // Only a steady rise counts as a leak: programs opening and closing make unattributed memory wander.
-  const naReal= trNa && trNa.r2>=0.75 && (trNa.last-trNa.first)>=400;
-  const naGrow= naReal? Math.max(0,trNa.last-trNa.first) : 0;
-  const poolGrow= (CUR.trPp&&CUR.trPp.r2>=0.4? Math.max(0,CUR.trPp.last-CUR.trPp.first):0) + (CUR.trNp&&CUR.trNp.r2>=0.4? Math.max(0,CUR.trNp.last-CUR.trNp.first):0);
-  const spanH= trNa? trNa.spanH : CUR.wSpanH;
-  const total=naGrow+poolGrow, perDay= spanH>0? total/spanH*24 : 0;
-  let headLine=null;
-  if(perDay>=150){
-    const left=TOT*0.9-LAST.used, days=left/perDay;
-    headLine=(tr(`Kernel memory leaking: ${sgn(total,go)} in ${fmtDur(spanH*H)} since the last restart (${sgn(perDay,mo)} per day)${left>0&&days<60?`; the PC reaches 90 % of its memory in about ${days<2?fmtDur(days*DAY):Math.round(days)+' days'}`:''}.`,
-                    `Fuite de mémoire noyau : ${sgn(total,go)} en ${fmtDur(spanH*H)} depuis le dernier redémarrage (${sgn(perDay,mo)} par jour)${left>0&&days<60?` ; le PC atteint 90 % de sa mémoire dans environ ${days<2?fmtDur(days*DAY):Math.round(days)+' jours'}`:''}.`));
-  }
-  const share = x => total>0? pc(Math.min(1,x/total)) : '';
-  const tagExplains = top && top.g >= Math.max(150, 0.3*Math.max(poolGrow, total));
-  const KERNEL_PAGES=['other','pt','lock','kstk','pfm','meta'];
-  const pageTop = PGG? PGG.rows.filter(r=>KERNEL_PAGES.includes(r.k) && r.g>=300).sort((x,y)=>y.g-x.g)[0] : null;
-  const gpuTop = GPUG && GPUG.adapters[0] && GPUG.g>=300? GPUG.adapters[0] : null;
-  const dwm=(LAST.p||[]).find(x=>/^dwm$/i.test(x[0]));
-  const filters=thirdPartyFilters(), br= top? tagBroker(top.n) : null, proof= top? traceProof(top.n) : null;
-  const integrated=(GPUG? GPUG.adapters.map(a=>a.n) : (SYS.gpus||[]).map(x=>Array.isArray(x)?x[0]:x)).find(n=>INTEGRATED_GPU.test(n||''));
-
-  // Before / after: the previous session against this one.
-  let cmpLine=null, prevRate=0;
-  if(PREV && trNa){
-    prevRate=PREV.trNa.b*24; const curRate=trNa.b*24;
-    const pOther=PREV_PGG&&PREV_PGG.rows.find(r=>r.k==='other'), cOther=PGG&&PGG.rows.find(r=>r.k==='other');
-    const irr=trNa.r2<0.75? tr(', irregular',', irrégulier') : '';
-    cmpLine=tr(`Before: session of ${fmtDT(PREV.bts)} (${fmtDur(PREV.wSpanH*H)}), unattributed memory ${sgn(prevRate,mo)} per day${pOther&&pOther.g>=300?`, “other active” ${sgn(pOther.g,go)}`:''}. Since the restart of ${fmtDT(CUR.bts)} (${fmtDur(CUR.wSpanH*H)}): ${sgn(curRate,mo)} per day${irr}${cOther?`, “other active” ${sgn(cOther.g,mo)}`:''}.`,
-               `Avant : session du ${fmtDT(PREV.bts)} (${fmtDur(PREV.wSpanH*H)}), mémoire non attribuée ${sgn(prevRate,mo)} par jour${pOther&&pOther.g>=300?`, « Autre active » ${sgn(pOther.g,go)}`:''}. Depuis le redémarrage du ${fmtDT(CUR.bts)} (${fmtDur(CUR.wSpanH*H)}) : ${sgn(curRate,mo)} par jour${irr}${cOther?`, « Autre active » ${sgn(cOther.g,mo)}`:''}.`);
-  }
-  if(total<300 && !tagExplains && !pageTop && !gpuTop){
-    V.sev='ok';
-    const stopped= prevRate>=1000;
-    V.title= stopped? tr('The leak of the previous sessions does not come back since the last restart','La fuite des sessions précédentes ne revient pas depuis le dernier redémarrage')
-                    : tr('No kernel memory leak detected','Aucune fuite de mémoire noyau détectée');
-    if(cmpLine) V.lines.push(cmpLine);
-    V.lines.push(tr('No kind of kernel memory grows steadily: what moves follows the programs that open and close.','Aucun type de mémoire noyau ne grossit régulièrement : ce qui bouge suit les programmes qui s\'ouvrent et se ferment.'));
-    if(stopped){
-      if(CUR.wSpanH<48) V.next.push(tr('To confirm, leave the PC as it is for 2 to 3 days: the leak used to show within the first hours, so a clean run of a few days settles it.','Pour confirmer, laisser le PC tel quel 2 à 3 jours : la fuite se voyait dès les premières heures, quelques jours sans elle tranchent.'));
-      V.next.push(tr('Whatever changed just before this restart (a driver, a setting such as the graphics mode, a program removed) is the cause.','Ce qui a changé juste avant ce redémarrage (un pilote, un réglage comme le mode graphique, un logiciel retiré) est la cause.'));
-    }
-    return V;
-  }
-  if(cmpLine) V.lines.push(cmpLine);
-
-  if(gpuTop && GPUG.g>=0.3*Math.max(naGrow,1)){
-    V.title=tr(`The ${gpuTop.n} graphics driver keeps more and more RAM`,`Le pilote graphique ${gpuTop.n} garde de plus en plus de RAM`);
-    V.lines.unshift(tr(`Shared GPU memory (RAM kept for the graphics chip): ${go(GPUG.t.first)} → ${go(GPUG.t.last)}, ${sgn(GPUG.g,go)}, i.e. ${share(GPUG.g)} of the leak.`,
-                       `Mémoire GPU partagée (RAM gardée pour la puce graphique) : ${go(GPUG.t.first)} → ${go(GPUG.t.last)}, soit ${sgn(GPUG.g,go)}, ${share(GPUG.g)} de la fuite.`));
-    const p=GPUG.procs[0]; if(p&&p[1]>=500) V.lines.push(tr(`Biggest user right now: ${p[0]} (${mo(p[1])}).`,`Plus gros utilisateur actuellement : ${p[0]} (${mo(p[1])}).`));
-    V.next.push(gpuAdvice(gpuTop.n));
-    if(INTEGRATED_GPU.test(gpuTop.n)) V.next.push(MUX_TIP);
-  } else if(tagExplains){
-    if(proof){
-    const o=proof.o, who=moduleName(o);
-    V.title=tr(`${o.m} is leaking kernel memory (tag ${tagLabel(top.n)})`,`${o.m} fait fuir la mémoire noyau (tag ${tagLabel(top.n)})`);
-    V.lines.unshift(tr(`The ${top.nonPaged?'non-paged':'paged'} pool tag ${tagLabel(top.n)} grew by ${mo(top.g)} in ${fmtDur(top.spanH*H)} (now ${mo(top.cur)}).`,`Le tag ${tagLabel(top.n)} du pool ${top.nonPaged?'non paginé':'paginé'} a pris ${mo(top.g)} en ${fmtDur(top.spanH*H)} (${mo(top.cur)} actuellement).`));
-    V.lines.push(tr(`Proof: MemWatch recorded the allocations of this tag with their call stacks (${fmtDT(proof.when)}, ${Math.round(PTR.sec/60)} min). Of the memory not given back (${mo(PTR.outKb/1024)}), ${pc(proof.share)} was requested by ${o.m}, that is ${who}.`,
-                    `Preuve : MemWatch a enregistré les allocations de ce tag avec leurs piles d'appels (${fmtDT(proof.when)}, ${Math.round(PTR.sec/60)} min). Sur la mémoire non rendue (${mo(PTR.outKb/1024)}), ${pc(proof.share)} a été demandée par ${o.m}, c'est-à-dire ${who}.`));
-    if(proof.share<0.5) V.lines.push(tr('Several drivers share the memory not given back: the trace will be repeated tomorrow to confirm.','Plusieurs pilotes se partagent la mémoire non rendue : la trace sera refaite demain pour confirmer.'));
-    V.next.push(proof.info? proof.info.a : tr(`Update the software that installed ${o.m}${o.company?` (${o.company})`:''}; if the tag keeps growing, disable or uninstall it and restart.`,`Mettre à jour le logiciel qui a installé ${o.m}${o.company?` (${o.company})`:''} ; si le tag continue de grossir, le désactiver ou le désinstaller, puis redémarrer.`));
-  } else if(top && br && br.cat==='minifilter'){
-    V.title=tr('A file-system filter driver is leaking kernel memory','Un pilote « filtre de fichiers » fuit de la mémoire noyau');
-    V.lines.unshift(tr(`The ${top.nonPaged?'non-paged':'paged'} pool tag ${tagLabel(top.n)} grew by ${mo(top.g)} in ${fmtDur(top.spanH*H)} (now ${mo(top.cur)}). fltmgr.sys itself is only the go-between: this tag holds ${br.t}`,
-                       `Le tag ${tagLabel(top.n)} du pool ${top.nonPaged?'non paginé':'paginé'} a pris ${mo(top.g)} en ${fmtDur(top.spanH*H)} (${mo(top.cur)} actuellement). fltmgr.sys lui-même n'est que l'intermédiaire : ce tag contient des ${br.t}`));
-    if(filters.length){
-      V.lines.push(tr(`File-system filters from other publishers than Microsoft on this PC: ${filters.map(f=>f.name+(f.company?` (${f.company})`:'')).join(', ')}. The culprit is most likely one of them.`,
-                      `Filtres de fichiers d'autres éditeurs que Microsoft sur ce PC : ${filters.map(f=>f.name+(f.company?` (${f.company})`:'')).join(', ')}. Le coupable est très probablement l'un d'eux.`));
-      V.next.push(tr(`Update, then if needed disable or uninstall the software behind ${filters[0].name}${filters.length>1?', then the next ones one at a time':''}; restart and check that ${tagLabel(top.n)} stops growing.`,
-                     `Mettre à jour, puis si besoin désactiver ou désinstaller le logiciel derrière ${filters[0].name}${filters.length>1?', puis les suivants un par un':''} ; redémarrer et vérifier que ${tagLabel(top.n)} ne grossit plus.`));
-    } else if(MF.length){
-      V.lines.push(tr('All file-system filters currently loaded are from Microsoft: the culprit may be a filter that loads only at times (backup, sync), or a Microsoft one such as the cloud files filter (cldflt, OneDrive) or Defender (WdFilter).',
-                      'Tous les filtres de fichiers chargés actuellement sont de Microsoft : le coupable peut être un filtre qui ne se charge que par moments (sauvegarde, synchro), ou un filtre Microsoft comme celui des fichiers cloud (cldflt, OneDrive) ou Defender (WdFilter).'));
-      V.lines.push(tr(`Filters loaded: ${MF.map(f=>f.name).join(', ')}.`,`Filtres chargés : ${MF.map(f=>f.name).join(', ')}.`));
-    } else {
-      V.next.push(D.advOn? tr('The list of file-system filters appears after the next advanced reading. Meanwhile, run “fltmc filters” in an administrator Terminal to see them.','La liste des filtres de fichiers apparaît au prochain relevé avancé. En attendant, lancer « fltmc filters » dans un Terminal administrateur pour les voir.')
-        : tr('Turn on advanced measurements: MemWatch then lists the file-system filters installed, or run “fltmc filters” in an administrator Terminal.',"Activer les mesures avancées : MemWatch liste alors les filtres de fichiers installés, ou lancer « fltmc filters » dans un Terminal administrateur."));
-    }
-  } else if(top && br){
-    const what={gpu:tr('graphics driver','pilote graphique'),net:tr('network driver (Wi-Fi, Ethernet, VPN, network filter)','pilote réseau (Wi-Fi, Ethernet, VPN, filtre réseau)'),proc:tr('program or service keeping kernel objects open','programme ou service qui garde des objets noyau ouverts')}[br.cat]||tr('driver','pilote');
-    V.title=tr(`Kernel memory leak, most likely a ${what}`,`Fuite de mémoire noyau, très probablement un ${what}`);
-    V.lines.unshift(tr(`The pool tag ${tagLabel(top.n)} grew by ${mo(top.g)} in ${fmtDur(top.spanH*H)} (now ${mo(top.cur)}): ${br.t}.`,`Le tag ${tagLabel(top.n)} a pris ${mo(top.g)} en ${fmtDur(top.spanH*H)} (${mo(top.cur)} actuellement) : ${br.t}.`));
-    V.next.push(br.cat==='proc'? tr('In Task Manager › Details, add the “Handles” column and look for a program whose count keeps rising.',"Dans le Gestionnaire des tâches › Détails, ajouter la colonne « Handles » et chercher un programme dont le nombre ne cesse de monter.")
-      : tr(`Update the ${what}; if the tag keeps growing, try the previous version or disable the component, then compare.`,`Mettre à jour le ${what} ; si le tag continue de grossir, essayer la version précédente ou désactiver le composant, puis comparer.`));
-  } else if(top){
-    const f=tagFiles(top.n), own= f&&f.length&&f[0][0]!=='*'? f[0][0]+(f[0][1]?` (${f[0][1]})`:'') : null;
-    V.title= own? tr(`Kernel memory leak in ${own}`,`Fuite de mémoire noyau dans ${own}`) : tr('Kernel memory leak, driver not yet identified','Fuite de mémoire noyau, pilote pas encore identifié');
-    V.lines.unshift(tr(`The pool tag ${tagLabel(top.n)} grew by ${mo(top.g)} in ${fmtDur(top.spanH*H)} (now ${mo(top.cur)})${tagInfo(top.n)?': '+tagInfo(top.n):''}.`,`Le tag ${tagLabel(top.n)} a pris ${mo(top.g)} en ${fmtDur(top.spanH*H)} (${mo(top.cur)} actuellement)${tagInfo(top.n)?' : '+tagInfo(top.n):''}.`));
-    V.next.push(own? tr(`Update or uninstall the software that installed ${f[0][0]}, restart and check that the tag stops growing.`,`Mettre à jour ou désinstaller le logiciel qui a installé ${f[0][0]}, redémarrer et vérifier que le tag ne grossit plus.`)
-      : tr('Export the data for Claude: the export holds the full driver list to look for this tag.',"Exporter les données pour Claude : l'export contient la liste complète des pilotes pour chercher ce tag."));
-  }
-  } else if(pageTop){
-    const r=pageTop;
-    V.lines.unshift(tr(`${r.l}: ${sgn(r.g,go)} in ${fmtDur(PGG.spanH*H)}, i.e. ${share(r.g)} of the leak. Pool tags explain ${top?mo(top.g):'nothing'}: they are not the cause.`,
-                       `${r.l} : ${sgn(r.g,go)} en ${fmtDur(PGG.spanH*H)}, soit ${share(r.g)} de la fuite. Les tags du pool n'en expliquent que ${top?mo(top.g):'0 Mo'} : ils ne sont pas en cause.`));
-    if(r.k==='other'||r.k==='lock'||r.k==='pt'||r.k==='pfm'){
-      V.title= r.k==='pt'? tr('Page tables keep growing: first suspect, the graphics driver','Les tables de pages grossissent : suspect n° 1, le pilote graphique')
-        : tr('A driver takes RAM directly, outside the pools: first suspect, the graphics driver','Un pilote prend de la RAM directement, hors des pools : suspect n° 1, le pilote graphique');
-      const hints=[];
-      if(r.k==='other' && CUR.trHv && Math.abs(CUR.trHv.last-CUR.trHv.first)<150) hints.push(tr(`memory given to the hypervisor is stable (${go(CUR.trHv.last)}), so it is not the hypervisor`,`la mémoire cédée à l'hyperviseur est stable (${go(CUR.trHv.last)}), ce n'est donc pas lui`));
-      if(dwm&&dwm[1]>=500) hints.push(tr(`dwm.exe, which draws the screen through the graphics driver, uses ${mo(dwm[1])} (normal: 100 to 300 MB)`,`dwm.exe, qui dessine l'écran via le pilote graphique, utilise ${mo(dwm[1])} (normal : 100 à 300 Mo)`));
-      const dx=g.find(x=>/^Dx/.test(x.n)); if(dx) hints.push(tr(`the DirectX tag ${tagLabel(dx.n)} grows too (${sgn(dx.g,mo)})`,`le tag DirectX ${tagLabel(dx.n)} grossit aussi (${sgn(dx.g,mo)})`));
-      const step=STEPS? STEPS.fams.filter(x=>x.sig&&(x.f.k==='wake'||x.f.k==='display')).sort((a,b)=>b.sum-a.sum)[0] : null;
-      if(step) hints.push(tr(`memory steps up at each ${step.f.l} (${sgn(step.sum,mo)} in all)`,`la mémoire fait un palier à chaque ${step.f.l} (${sgn(step.sum,mo)} au total)`));
-      if(integrated) hints.push(tr(`this PC has an integrated graphics chip (${integrated}) that lives on the RAM`,`ce PC a une puce graphique intégrée (${integrated}) qui vit sur la RAM`));
-      if(hints.length) V.lines.push(tr('Clues: ','Indices : ')+hints.join(tr('; ',' ; '))+'.');
-      if(GPUG) V.lines.push(tr(`Shared GPU memory declared by the drivers stays at ${go(GPUG.cur)} (${sgn(GPUG.g,mo)}): this does not clear the graphics driver, which can take RAM without declaring it, but it is not proof against it either.`,
-                               `La mémoire GPU partagée déclarée par les pilotes reste à ${go(GPUG.cur)} (${sgn(GPUG.g,mo)}) : ça n'innocente pas le pilote graphique, qui peut prendre de la RAM sans la déclarer, mais ça ne le prouve pas non plus.`));
-      V.next.push(gpuAdvice(integrated||''));
-      if(integrated) V.next.push(MUX_TIP);
-    } else {
-      V.title=tr(`Kernel memory leak: ${r.l.toLowerCase()} keep growing`,`Fuite de mémoire noyau : ${r.l.toLowerCase()} en hausse continue`);
-      if(PG_HYP[r.k]) V.lines.push(PG_HYP[r.k]);
-    }
-  } else if(sig.includes('na')||sig.includes('np')||sig.includes('hist')||total>=300){
-    V.title=tr('Kernel memory leak, cause not yet identified','Fuite de mémoire noyau, cause pas encore identifiée');
-    V.lines.unshift(tr('Memory that belongs to no program keeps growing, but neither pool tags nor the page-by-page breakdown point at a driver yet.',"De la mémoire qui n'appartient à aucun programme grossit en continu, mais ni les tags du pool ni la répartition page par page ne désignent encore de pilote."));
-    V.next.push(D.advOn? tr('Leave MemWatch running a few more hours: the breakdown sharpens with time.','Laisser tourner MemWatch quelques heures de plus : la répartition s\'affine avec le temps.')
-      : tr('Turn on advanced measurements (right-click the icon) so MemWatch can name the kind of memory that grows.',"Activer les mesures avancées (clic droit sur l'icône) pour que MemWatch nomme le type de mémoire qui grossit."));
-  } else {
-    V.title=bad[0].title;
-    if(bad[0].hyp) V.lines.unshift(bad[0].hyp);
-  }
-  if(tagExplains && !proof){
-    if(PTR && PTR.tag===top.n && PTR.err) V.lines.push(tr(`The automatic trace of this tag failed (${PTR.err}): it will be retried tomorrow.`,`La trace automatique de ce tag a échoué (${PTR.err}) : elle sera retentée demain.`));
-    else if(D.advOn && top.perDay>=200) V.next.unshift(tr(`Nothing to do yet: MemWatch will record the allocations of ${tagLabel(top.n)} with their call stacks for 15 minutes (2 h after it starts, then once a day) and name the driver here.`,`Rien à faire pour l'instant : MemWatch va enregistrer les allocations de ${tagLabel(top.n)} avec leurs piles d'appels pendant 15 minutes (2 h après son démarrage, puis une fois par jour) et nommera le pilote ici.`));
-    else if(!D.advOn) V.next.unshift(tr('Turn on advanced measurements (right-click the icon): MemWatch will then record the call stacks of this tag and name the driver.',"Activer les mesures avancées (clic droit sur l'icône) : MemWatch enregistrera alors les piles d'appels de ce tag et nommera le pilote."));
-    }
-  if(CORR && total>=300 && CORR.overall>=20){
-    const c=CORR.strong[0];
-    if(c) { V.lines.push(tr(`Correlation over ${CORR.hours} hours: the leak advances by ${sgn(c.mi,mo)}/h while ${c.k.startsWith('p:')?c.lbl+' runs':c.lbl}, against ${sgn(c.mo,mo)}/h otherwise (${c.ni} h vs ${c.no} h).`,
-                                   `Corrélation sur ${CORR.hours} heures : la fuite avance de ${sgn(c.mi,mo)}/h quand ${c.k.startsWith('p:')?c.lbl+' tourne':c.lbl}, contre ${sgn(c.mo,mo)}/h sinon (${c.ni} h contre ${c.no} h).`));
-            V.next.unshift(c.k.startsWith('p:')? tr(`Leave ${c.lbl} closed for a day and compare: it, or the driver it uses, triggers the leak.`,`Laisser ${c.lbl} fermé pendant une journée et comparer : lui, ou le pilote qu'il utilise, déclenche la fuite.`)
-                                               : tr(`Spend a day without “${c.lbl}” and compare.`,`Passer une journée sans « ${c.lbl} » et comparer.`)); }
-    else V.lines.push(tr(`Correlation over ${CORR.hours} hours: the leak advances at the same pace (${sgn(CORR.overall,mo)}/h on average) whatever programs run or screens are plugged in. It does not depend on a program: a driver leaks on its own, all the time.`,
-                         `Corrélation sur ${CORR.hours} heures : la fuite avance au même rythme (${sgn(CORR.overall,mo)}/h en moyenne) quels que soient les programmes ouverts ou les écrans branchés. Elle ne dépend pas d'un programme : un pilote fuit tout seul, en continu.`));
-  }
-  if(headLine) V.lines.unshift(headLine);
-  if(perDay>=150) V.next.push(tr('Meanwhile, a restart gives the memory back.','En attendant, un redémarrage rend la mémoire.'));
-  V.next=V.next.slice(0,3);
-  return V;
-}
-const VERDICT = buildVerdict();
+/* Integrated graphics names (CPU-embedded chips that use system RAM); “Intel Arc A…” cards are dedicated. */
+const INTEGRATED_GPU=/(Radeon\(TM\)( \d{3}M)? Graphics|Radeon Graphics|Radeon \d{3}M|Radeon Vega|Vega \d+ Graphics|Intel\(R\) (UHD|HD|Iris)|Iris\(R\) Xe|UHD Graphics|Intel\(R\) Graphics|Arc\(TM\) Graphics|Adreno)/i;
 
 /* ======================================================================= header and KPIs */
-const sevLabel={crit:tr('Critical','Critique'),warn:tr('Warning','Attention'),info:'Info',ok:'OK'};
 function renderHeader(){
   document.getElementById('genInfo').textContent = LAST? tr(`last reading ${fmtDT(LAST.ts)} · ${D.host||''} · v${D.ver||'?'}`,`dernier relevé ${fmtDT(LAST.ts)} · ${D.host||''} · v${D.ver||'?'}`) : tr('no data loaded','aucune donnée chargée');
   if(D.upd){ const u=document.getElementById('updInfo'); u.textContent=tr(`Update ${D.upd} available: right-click the icon › Install update`,`Mise à jour ${D.upd} disponible : clic droit sur l'icône › Installer la mise à jour`); u.classList.remove('hidden'); }
@@ -1132,31 +569,287 @@ function renderHeader(){
   k.push({l:tr('Kernel started','Noyau démarré il y a'),v:tr(fmtDur(NOW-LAST.bts)+' ago',fmtDur(NOW-LAST.bts)),s:tr('cold boot: ','démarrage à froid : ')+fmtDT(LAST.bts)+(CUR&&CUR.fast?tr(` · ${CUR.fast} fast startup(s) since`,` · ${CUR.fast} démarrage(s) rapide(s) depuis`):''),c:(NOW-LAST.bts)>7*DAY?'mid':''});
   document.getElementById('kpis').innerHTML=k.map(x=>`<div class="kpi ${x.c||''}"><div class="l">${esc(x.l)}</div><div class="v">${esc(x.v)}</div><div class="s">${esc(x.s)}</div></div>`).join('');
 }
-const LBL={conf:tr('Confidence: ','Confiance : '),hyp:tr('Hypothesis','Hypothèse'),ev:tr('What the data shows','Ce que montrent les données'),rec:tr('Recommendations','Recommandations')};
-function renderFindings(){
-  const V=VERDICT, vd=document.getElementById('verdict');
-  if(V){ vd.innerHTML=`<div class="find verdict ${V.sev}"><div class="lbl">${tr('Verdict','Verdict')}</div><h3>${esc(V.title)}</h3>${V.lines.map(l=>`<p>${esc(l)}</p>`).join('')}${V.next.length?`<div class="lbl">${tr('What to do','Que faire')}</div><ol>${V.next.map(n=>`<li>${esc(n)}</li>`).join('')}</ol>`:''}${V.also.length?`<div class="also">${V.also.map(a=>`<p>${tr('Also: ','À part : ')}${esc(a)}</p>`).join('')}</div>`:''}</div>`; vd.classList.remove('hidden'); }
-  document.getElementById('findSum').textContent= V? tr(`Details of the analysis (${FINDINGS.length} points), for the curious`,`Détails de l'analyse (${FINDINGS.length} points), pour les curieux`) : '';
-  if(!V) document.getElementById('findWrap').open=true;
-  document.getElementById('findings').innerHTML=FINDINGS.map(f=>`<div class="find ${f.sev}">
-    <h3><span class="sev ${f.sev}">${sevLabel[f.sev]}</span>${esc(f.title)}</h3>
-    ${f.conf?`<div class="meta">${LBL.conf}${esc(f.conf)}</div>`:''}
-    ${f.hyp?`<div class="lbl">${LBL.hyp}</div><div>${esc(f.hyp)}</div>`:''}
-    ${f.evidence&&f.evidence.length?`<div class="lbl">${LBL.ev}</div><ul>${f.evidence.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}
-    ${f.recs&&f.recs.length?`<div class="lbl">${LBL.rec}</div><ul>${f.recs.map(r=>`<li>${r}</li>`).join('')}</ul>`:''}
-  </div>`).join('');
-}
-const SESS_HEAD=[tr('Kernel booted','Noyau démarré le'),tr('Recorded','Durée relevée'),tr('Fast startups','Démarrages rapides'),tr('Sign-outs','Fermetures de session'),tr('Used start → end','Utilisée début → fin'),tr('Programs start → end','Programmes début → fin'),tr('Unattributed baseline start → end','Non attribuée (ligne de base) début → fin'),tr('Unattributed rate','Rythme non attribuée'),tr('Non-paged pool','Pool non paginé')];
+/* ======================================================================= MemWatch 2.0: measurements, fixed leak criterion, rules */
+/* One criterion for every series, written under the tables: a slope computed on hourly minimums (programs opening and
+   closing only add on top of the baseline), steady (R²), over at least 12 hours. */
+const CRIT={mbDay:50, hDay:2000, r2:0.8, minH:12};
 const PER_DAY=tr('/d','/j');
-function renderSessions(){
-  const t=document.getElementById('sessTable');
-  if(!SESS.length){ t.innerHTML=`<tr><td class="mut">${tr('No data yet.','Pas encore de données.')}</td></tr>`; return; }
-  const rows=[...SESS].reverse().map(g=>{
-    const slope=g.trNa&&g.wSpanH>=6? g.trNa.b*24 : null;
-    return `<tr><td>${fmtDT(g.bts)}${g===CUR?` <span class="sev info">${tr('current','actuelle')}</span>`:''}</td><td class="n">${fmtDur(g.end-g.start)}</td><td class="n">${g.fast}</td><td class="n">${g.logoffs}</td>
-      <td class="n">${go(g.head.used)} → ${go(g.tail.used)}</td><td class="n">${go(g.head.priv)} → ${go(g.tail.priv)}</td><td class="n">${g.trNa? go(g.trNa.first)+' → '+go(g.trNa.last) : go(g.head.na)+' → '+go(g.tail.na)}</td>
-      <td class="n">${slope==null?'–':sgn(slope,mo)+PER_DAY}</td><td class="n">${mo(g.head.np)} → ${mo(g.tail.np)}</td></tr>`; }).join('');
-  t.innerHTML=`<thead><tr>${SESS_HEAD.map((h,i)=>`<th class="${i?'n':''}">${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
+function growthOf(ser,unit){ // ser: [{ts,v}] sorted
+  if(ser.length<3) return null;
+  const t=envTrend(ser,x=>x.v); if(!t) return null;
+  const perDay=t.b*24;
+  return {first:t.first,last:t.last,cur:ser[ser.length-1].v,g:t.last-t.first,perDay,pct:t.first>=1? perDay/t.first : null,r2:t.r2,spanH:t.spanH,unit,
+    long:t.spanH>=CRIT.minH, leak: t.spanH>=CRIT.minH && t.r2>=CRIT.r2 && perDay>=(unit==='n'?CRIT.hDay:CRIT.mbDay)};
+}
+const isLeak = (t,unit) => !!t && t.spanH>=CRIT.minH && t.r2>=CRIT.r2 && t.b*24>=(unit==='n'?CRIT.hDay:CRIT.mbDay);
+function ser(pts,get){ const out=[]; for(const p of pts){ const v=get(p); if(v!=null&&!isNaN(v)&&v>=0) out.push({ts:p.ts,v}); } return out; }
+
+/* Short owner of a pool tag, for a table cell. */
+function tagOwner(n){
+  const br=tagBroker(n); if(br) return br.s;
+  const f=tagFiles(n);
+  if(f&&f.length) return f[0][0]==='*'? tr(`common string (${f[0][1]} drivers)`,`chaîne courante (${f[0][1]} pilotes)`) : f.slice(0,3).map(x=>x[0]+(x[1]?` (${x[1]})`:'')).join(', ')+(f.length>3?'…':'');
+  return KNOWN_TAGS[n] || (TAG_PREFIX.find(x=>x[0].test(n))||[])[1] || (f? tr('not in the loaded drivers','absent des pilotes chargés') : '');
+}
+
+const MEM_ROWS=[
+  ['used',tr('Used memory (total)','Mémoire utilisée (totale)'),s=>s.used],
+  ['priv',tr('Programs, private RAM (all)','Programmes, RAM privée (tous)'),s=>s.priv],
+  ['na',tr('Unattributed','Non attribuée'),s=>s.na],
+  ['np',tr('Non-paged pool','Pool non paginé'),s=>s.np],
+  ['ppv',tr('Paged pool','Pool paginé'),s=>s.ppv],
+  ['com',tr('Committed memory','Mémoire validée'),s=>s.com],
+  ['hv',tr('Given to the hypervisor','Cédée à l\'hyperviseur'),s=>s.hv],
+  ['mc',tr('Compressed memory','Mémoire compressée'),s=>s.mc],
+  ['gsh',tr('Shared GPU memory (all adapters)','Mémoire GPU partagée (tous les GPU)'),s=>s.gsh],
+];
+const KERNEL_KEYS=['na','np','ppv','pt','lock','other','pp','pfm','kstk','pte','sess','awe','meta'];
+const CAT={proc:tr('Process','Processus'),mem:tr('Memory','Mémoire'),page:tr('Pages (advanced)','Pages (avancé)'),tag:tr('Pool tag','Tag du pool'),gpu:'GPU'};
+
+/* Every series of the current kernel session, with the same metrics. */
+function growthTable(){
+  if(!CUR) return null;
+  const rows=[], hrows=[]; const W=CUR.warm;
+  const add=(cat,k,l,sub,s,unit,extra)=>{ const g=growthOf(s,unit); if(!g) return; const r=Object.assign({cat,k,l,sub},g,extra||{}); (unit==='n'?hrows:rows).push(r); };
+  for(const [k,l,f] of MEM_ROWS) add('mem',k,l,'',ser(W,f),'mb',{kernel:KERNEL_KEYS.includes(k)});
+  add('mem','h',tr('Handles (whole system)','Handles (tout le système)'),'',ser(W,s=>s.h),'n');
+  // Processes (grouped by name): private RAM and handles, while present in at least half of the readings.
+  const names=new Map(); for(const s of W) for(const n in s.pm) names.set(n,(names.get(n)||0)+1);
+  for(const [n,c] of names){ if(IGNORE_GROWTH.test(n) || c<Math.max(10,W.length*0.5)) continue;
+    const sub=W.filter(s=>s.pm[n]); const cnt=sub[sub.length-1].pm[n][3];
+    add('proc','p:'+n,n,cnt>1?`×${cnt}`:'',ser(sub,s=>s.pm[n][1]),'mb');
+    add('proc','p:'+n,n,cnt>1?`×${cnt}`:'',ser(sub,s=>s.pm[n][4]),'n'); }
+  // GPU memory per adapter (shared = RAM kept for the graphics chip, dedicated = its own memory).
+  const ads=new Set(); W.forEach(s=>(s.gpu||[]).forEach(a=>ads.add(a[0])));
+  for(const n of ads){ const by=(s,i)=>{ const a=(s.gpu||[]).find(x=>x[0]===n); return a? a[i] : null; };
+    add('gpu','gs:'+n,n,tr('shared','partagée'),ser(W,s=>by(s,1)),'mb',{adapter:n});
+    add('gpu','gd:'+n,n,tr('dedicated','dédiée'),ser(W,s=>by(s,2)),'mb',{adapter:n,ded:true}); }
+  // Page-by-page breakdown (advanced measurements).
+  const pg=PG.filter(l=>l.bt===CUR.bt && l.ts>=CUR.bts+WARMUP);
+  for(const [k,l] of PGK) add('page',k,l,'',ser(pg,x=>x[k]),'mb',{kernel:KERNEL_KEYS.includes(k)});
+  // Pool tags (PoolMon), non-paged + paged.
+  const pt=PT.filter(l=>l.bt===CUR.bt && l.ts>=CUR.bts+WARMUP);
+  const tags=new Set(); pt.forEach(l=>Object.keys(l.m).forEach(n=>tags.add(n)));
+  for(const n of tags){ const sub=pt.filter(l=>l.m[n]); const b=sub[sub.length-1].m[n];
+    const store=(tagBroker(n)||{}).cat==='store';
+    add('tag','t:'+n,tagLabel(n),tagOwner(n),ser(sub,l=>(l.m[n][1]+l.m[n][2])/1024),'mb',{tag:n,nonPaged:b[1]>=b[2],kernel:!store}); }
+  const ord=(a,b)=>(b.leak-a.leak)||(b.perDay-a.perDay);
+  rows.sort(ord); hrows.sort(ord);
+  return {rows,hrows,leaks:rows.filter(r=>r.leak),hleaks:hrows.filter(r=>r.leak)};
+}
+const GROW = growthTable();
+
+/* ---- configuration */
+const PORTABLE_CHASSIS=[8,9,10,11,14,30,31,32]; // SMBIOS: portable, laptop, notebook, hand held, sub notebook, tablet, convertible, detachable
+const MUX_SWITCH={lenovo:tr('Lenovo Vantage › Hybrid Mode: off','Lenovo Vantage › Mode hybride : désactivé'),asus:'Armoury Crate › GPU Mode : Ultimate',msi:'MSI Center › GPU Switch : Discrete',hp:'OMEN Gaming Hub › Graphics Switcher : Discrete'};
+function gpuSys(){ return (SYS.gpus||[]).map(x=>Array.isArray(x)? {name:x[0],driver:x[1],driverDate:x[2]} : x).filter(x=>x&&x.name); }
+function config(){
+  const chassis=SYS.chassis||[], bat=SYS.battery;
+  const laptop= chassis.some(c=>PORTABLE_CHASSIS.includes(c))? true : chassis.length? false : (bat>0 || S.some(s=>s.ac===0))? true : null;
+  const live=new Map(); ((LAST&&LAST.gpu)||[]).forEach(a=>live.set(a[0],a));
+  const names=[...new Set(gpuSys().map(g=>g.name).concat([...live.keys()]))];
+  const gpus=names.map(n=>{ const s=gpuSys().find(g=>g.name===n)||{}; const a=live.get(n);
+    return {n,integrated:INTEGRATED_GPU.test(n),active: !!a || s.error===0,error:s.error,driver:s.driver||'',date:s.driverDate||'',shared:a?a[1]:null,ded:a?a[2]:null}; });
+  const ig=gpus.filter(g=>g.integrated&&g.active), dg=gpus.filter(g=>!g.integrated&&g.active);
+  const mode= ig.length&&dg.length? 'hybrid' : dg.length&&gpus.length? 'dgpu' : ig.length? 'igpu' : null;
+  const mux=MUX_SWITCH[Object.keys(MUX_SWITCH).find(k=>new RegExp('^'+k,'i').test(SYS.manufacturer||''))];
+  return {laptop,chassis,bat,gpus,ig,dg,mode,mux};
+}
+const CFG = config();
+const gpuDrv = g => g.driver? tr(`driver ${g.driver}${g.date?' of '+g.date:''}`,`pilote ${g.driver}${g.date?' du '+g.date:''}`) : tr('driver version unknown','version du pilote inconnue');
+
+/* ---- rules: fixed conditions on the measurements, one targeted action, a source */
+const SRC={
+  poolmon:['PoolMon — Microsoft Learn','https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/using-poolmon-to-find-a-kernel-mode-memory-leak'],
+  wpr:['Pool leaks with WPR — Microsoft','https://learn.microsoft.com/en-us/archive/blogs/ntdebugging/troubleshooting-pool-leaks-part-7-windows-performance-toolkit'],
+  rammap:['RAMMap — Sysinternals','https://learn.microsoft.com/en-us/sysinternals/downloads/rammap'],
+  gpu:['GPUs in the Task Manager — DirectX blog','https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/'],
+  power:['System power states — Microsoft Learn','https://learn.microsoft.com/en-us/windows/win32/Power/system-power-states'],
+};
+const src = (...k) => k.map(x=>({t:SRC[x][0],u:SRC[x][1]}));
+const rate = r => r.unit==='n'? `${sgn(r.perDay,nf0.format)}${PER_DAY}` : `${sgn(r.perDay,mo)}${PER_DAY}`;
+const meas = r => `${r.l}${r.sub?` (${r.sub})`:''} ${rate(r)}, R² ${nf2.format(r.r2)}, ${fmtDur(r.spanH*H)}`;
+function rules(){
+  const R=[]; if(!GROW) return R;
+  const L=GROW.leaks, kern=L.filter(r=>r.kernel), push=(id,cond,act,s)=>R.push({id,cond,act,src:s||[]});
+  const byK=k=>L.find(r=>r.k===k);
+  // R1 laptop in hybrid graphics mode with a kernel leak outside the pools.
+  const ram=['other','lock','na'].map(byK).filter(Boolean)[0];
+  const igLeak=L.find(r=>r.cat==='gpu'&&!r.ded&&CFG.ig.some(g=>g.n===r.adapter));
+  if(CFG.laptop && CFG.mode==='hybrid' && (ram||igLeak)){
+    const ig=CFG.ig[0], r=igLeak||ram;
+    push('R1',tr(`Laptop · ${ig.n} (integrated) and ${CFG.dg[0].n} both active · ${meas(r)}`,`Portable · ${ig.n} (intégrée) et ${CFG.dg[0].n} actives toutes les deux · ${meas(r)}`),
+      tr(`Switch to dedicated-GPU mode${CFG.mux?` (${CFG.mux})`:' (MUX switch: maker\'s utility or BIOS)'}, then restart: ${ig.n} is turned off. Compare the next session in “Kernel sessions”. Without a MUX switch: update ${ig.n} (${gpuDrv(ig)}).`,
+         `Passer en mode GPU dédié${CFG.mux?` (${CFG.mux})`:' (commutateur MUX : utilitaire du fabricant ou BIOS)'}, puis redémarrer : ${ig.n} est alors coupée. Comparer la session suivante dans « Sessions noyau ». Sans commutateur MUX : mettre à jour ${ig.n} (${gpuDrv(ig)}).`),
+      src('gpu','rammap'));
+  } else if(CFG.laptop===false && CFG.mode==='hybrid' && (ram||igLeak)){
+    const ig=CFG.ig[0], r=igLeak||ram;
+    push('R1',tr(`Desktop · ${ig.n} (integrated) and ${CFG.dg[0].n} both active · ${meas(r)}`,`PC fixe · ${ig.n} (intégrée) et ${CFG.dg[0].n} actives toutes les deux · ${meas(r)}`),
+      tr(`Plug the screens into ${CFG.dg[0].n}, disable the integrated graphics in the BIOS (Integrated Graphics / iGPU: Disabled), then restart and compare the next session in “Kernel sessions”.`,
+         `Brancher les écrans sur ${CFG.dg[0].n}, désactiver la puce graphique intégrée dans le BIOS (Integrated Graphics / iGPU : Disabled), puis redémarrer et comparer la session suivante dans « Sessions noyau ».`),
+      src('gpu','rammap'));
+  }
+  // R2 shared GPU memory of one adapter.
+  for(const r of L.filter(r=>r.cat==='gpu'&&!r.ded)){ const g=CFG.gpus.find(x=>x.n===r.adapter)||{n:r.adapter};
+    push('R2',meas(r),tr(`Update the ${g.n} driver (installed: ${gpuDrv(g)}).`,`Mettre à jour le pilote ${g.n} (installé : ${gpuDrv(g)}).`),src('gpu')); }
+  // R3 pool tags.
+  for(const r of L.filter(r=>r.cat==='tag'&&r.kernel).slice(0,3)){
+    const proof=traceProof(r.tag), br=tagBroker(r.tag), f=tagFiles(r.tag), own=f&&f.length&&f[0][0]!=='*'? f[0] : null;
+    let act;
+    if(proof){ const o=proof.o; act=tr(`Call-stack trace (${fmtDT(proof.when)}): ${pc(proof.share)} of the memory not given back was requested by ${o.m}${o.company?` (${o.company})`:''}. `,`Trace des piles d'appels (${fmtDT(proof.when)}) : ${pc(proof.share)} de la mémoire non rendue demandée par ${o.m}${o.company?` (${o.company})`:''}. `)
+        +(proof.info? proof.info.a : tr(`Update, then disable or uninstall the software that installed ${o.m}.`,`Mettre à jour, puis désactiver ou désinstaller le logiciel qui a installé ${o.m}.`)); }
+    else if(br&&br.cat==='minifilter'){ const tp=thirdPartyFilters();
+      act= tp.length? tr(`Third-party file-system filters loaded: ${tp.map(x=>x.name+(x.company?` (${x.company})`:'')).join(', ')}. Update, then disable them one at a time and restart.`,`Filtres de fichiers tiers chargés : ${tp.map(x=>x.name+(x.company?` (${x.company})`:'')).join(', ')}. Les mettre à jour, puis les désactiver un par un et redémarrer.`)
+        : MF.length? tr(`Only Microsoft filters loaded: ${MF.map(x=>x.name).join(', ')}.`,`Seuls des filtres Microsoft sont chargés : ${MF.map(x=>x.name).join(', ')}.`)
+        : tr('Turn on advanced measurements: they list the file-system filters (fltmc filters) and trace this tag.','Activer les mesures avancées : elles listent les filtres de fichiers (fltmc filters) et tracent ce tag.'); }
+    else if(own) act=tr(`Update, then disable or uninstall ${own[0]}${own[1]?` (${own[1]})`:''}, restart.`,`Mettre à jour, puis désactiver ou désinstaller ${own[0]}${own[1]?` (${own[1]})`:''}, redémarrer.`);
+    else act= br? br.s : tr('Owner not found in the loaded drivers.','Propriétaire introuvable dans les pilotes chargés.');
+    if(!proof && !D.advOn) act+=tr(' Advanced measurements (off) would trace its call stacks.',' Les mesures avancées (désactivées) traceraient ses piles d\'appels.');
+    push('R3',meas(r),act,src('poolmon','wpr'));
+  }
+  // R4 / R5 processes.
+  for(const r of L.filter(r=>r.cat==='proc').slice(0,4))
+    push('R4',meas(r),tr(`Restarting ${r.l} frees this memory; update it.${BROWSERS.test(r.l)?' Shift+Esc in the browser shows the tab or extension.':''}`,`Relancer ${r.l} libère cette mémoire ; le mettre à jour.${BROWSERS.test(r.l)?' Maj+Échap dans le navigateur montre l\'onglet ou l\'extension.':''}`));
+  for(const r of GROW.hleaks.filter(r=>r.cat==='proc').slice(0,4))
+    push('R5',meas(r),tr(`Restart ${r.l}; update it.`,`Relancer ${r.l} ; le mettre à jour.`));
+  // R6 fast startup keeps a kernel leak across "Shut down".
+  if(FAST===1 && kern.length)
+    push('R6',tr(`Fast startup on · ${meas(kern[0])}`,`Démarrage rapide activé · ${meas(kern[0])}`),
+      tr('Use Restart, not Shut down: with fast startup, Shut down hibernates the kernel and keeps the leak. Or untick “Turn on fast startup” (Control Panel › Power Options › Choose what the power buttons do).','Utiliser Redémarrer, pas Arrêter : avec le démarrage rapide, Arrêter met le noyau en veille prolongée et garde la fuite. Ou décocher « Activer le démarrage rapide » (Panneau de configuration › Options d\'alimentation › Choisir l\'action des boutons).'),src('power'));
+  // R7 before / after.
+  if(PREV && isLeak(PREV.trNa,'mb') && PREV.trNa.b*24>=300 && CUR.wSpanH>=CRIT.minH && !kern.length){
+    const a=PREV.trNa, b=CUR.trNa;
+    push('R7',tr(`Session of ${fmtDT(PREV.bts)}: unattributed ${sgn(a.b*24,mo)}${PER_DAY} (R² ${nf2.format(a.r2)}) · current session (${fmtDur(CUR.wSpanH*H)}): ${b?`${sgn(b.b*24,mo)}${PER_DAY} (R² ${nf2.format(b.r2)})`:'–'}, no kernel leak`,
+                 `Session du ${fmtDT(PREV.bts)} : non attribuée ${sgn(a.b*24,mo)}${PER_DAY} (R² ${nf2.format(a.r2)}) · session actuelle (${fmtDur(CUR.wSpanH*H)}) : ${b?`${sgn(b.b*24,mo)}${PER_DAY} (R² ${nf2.format(b.r2)})`:'–'}, aucune fuite noyau`),
+      tr(`Keep the change made before the restart of ${fmtDT(CUR.bts)}.`,`Garder le changement fait avant le redémarrage du ${fmtDT(CUR.bts)}.`));
+  }
+  // R8 kernel leak, no attribution, advanced measurements off.
+  if(kern.length && !D.advOn && !L.some(r=>r.cat==='tag'||r.cat==='page'))
+    push('R8',meas(kern[0]),tr('Turn on advanced measurements (right-click the icon): they split this memory into page tables, driver-locked, other active… and trace pool tags.','Activer les mesures avancées (clic droit sur l\'icône) : elles séparent cette mémoire en tables de pages, verrouillée, autre active… et tracent les tags du pool.'),src('rammap'));
+  // R9 the leak advances faster while a program runs.
+  const c=CORR&&CORR.strong[0];
+  if(c && kern.length)
+    push('R9',tr(`Unattributed ${sgn(c.mi,mo)}/h while ${c.lbl} ${c.k.startsWith('p:')?'runs':'applies'} vs ${sgn(c.mo,mo)}/h otherwise (${c.ni} h / ${c.no} h, t = ${nf1.format(c.t)})`,`Non attribuée ${sgn(c.mi,mo)}/h quand ${c.k.startsWith('p:')?c.lbl+' tourne':c.lbl} contre ${sgn(c.mo,mo)}/h sinon (${c.ni} h / ${c.no} h, t = ${nf1.format(c.t)})`),
+      c.k.startsWith('p:')? tr(`Close ${c.lbl} when not in use; update it and the graphics drivers it uses.`,`Fermer ${c.lbl} quand il ne sert pas ; le mettre à jour, ainsi que les pilotes graphiques qu'il utilise.`) : tr(`Avoid “${c.lbl}” for a day and compare.`,`Éviter « ${c.lbl} » une journée et comparer.`));
+  // R10 steps at wake-ups / display / network changes.
+  if(STEPS && STEPS.total>0 && kern.length){
+    for(const x of STEPS.fams.filter(x=>x.sig&&x.f.k!=='proc'&&x.sum>=0.4*STEPS.total)){
+      const drv= x.f.k==='net'? (SYS.drivers||[]).filter(d=>/(wi-?fi|wireless|ethernet|network|lan|wlan|killer)/i.test(d[1])).slice(0,3).map(d=>`${d[1]} ${d[2]}${d[3]?` (${d[3]})`:''}`)
+        : CFG.gpus.map(g=>`${g.n} ${g.driver}${g.date?` (${g.date})`:''}`);
+      push('R10',tr(`${x.n} × ${x.f.l}: ${sgn(x.mean,mo)} each, ${sgn(x.sum,mo)} in all = ${pc(Math.min(1,x.sum/STEPS.total))} of the growth`,`${x.n} × ${x.f.l} : ${sgn(x.mean,mo)} à chaque fois, ${sgn(x.sum,mo)} au total = ${pc(Math.min(1,x.sum/STEPS.total))} de la croissance`),
+        tr(`Update the ${x.f.k==='net'?'network':'graphics'} drivers${drv.length?`: ${drv.join(', ')}`:''}.`,`Mettre à jour les pilotes ${x.f.k==='net'?'réseau':'graphiques'}${drv.length?` : ${drv.join(', ')}`:''}.`));
+    }
+  }
+  // R11 committed memory near the limit.
+  if(LAST && LAST.com/LAST.lim>=0.9){
+    const top=(LAST.p||[]).slice().sort((a,b)=>b[2]-a[2])[0];
+    push('R11',tr(`Committed ${go(LAST.com)} of ${go(LAST.lim)} (${pc(LAST.com/LAST.lim)})`,`Validée ${go(LAST.com)} sur ${go(LAST.lim)} (${pc(LAST.com/LAST.lim)})`),
+      top? tr(`Biggest reserver: ${top[0]} (${mo(top[2])}). Close it, or let Windows manage the page file size.`,`Plus gros réservataire : ${top[0]} (${mo(top[2])}). Le fermer, ou laisser Windows gérer la taille du fichier d'échange.`) : '');
+  }
+  return R;
+}
+const RULES = rules();
+
+/* ======================================================================= tables (one model, rendered as HTML and Markdown) */
+const yesNo = r => !r.long? tr('too short','trop court') : r.leak? {t:tr('yes','oui'),cls:'yes'} : tr('no','non');
+const fmtV = (v,unit) => unit==='n'? nf0.format(v) : mo(v);
+const pctDay = r => r.pct==null? '–' : (r.pct>=0?'+':'−')+nf1.format(Math.abs(r.pct*100))+tr('%',' %');
+function growthCells(r){ return [fmtV(r.cur,r.unit), sgn(r.g,v=>fmtV(v,r.unit)), sgn(r.perDay,v=>fmtV(v,r.unit)), pctDay(r), nf2.format(r.r2), fmtDur(r.spanH*H), yesNo(r)]; }
+const critNote = () => tr(`Leak = slope ≥ ${CRIT.mbDay} MB/day (handles: ≥ ${nf0.format(CRIT.hDay)}/day) with R² ≥ ${nf2.format(CRIT.r2)} over ≥ ${CRIT.minH} h. Slope, change and R² use the hourly minimums from the second hour after the cold boot. %/day = slope ÷ start value.`,
+  `Fuite = pente ≥ ${CRIT.mbDay} Mo/jour (handles : ≥ ${nf0.format(CRIT.hDay)}/jour) avec R² ≥ ${nf2.format(CRIT.r2)} sur ≥ ${CRIT.minH} h. Pente, variation et R² sont calculés sur les minima horaires, à partir de la deuxième heure après le démarrage à froid. %/jour = pente ÷ valeur de départ.`);
+const pickRows = (rows,n) => rows.filter(r=>r.leak).concat(rows.filter(r=>!r.leak&&r.perDay>0).slice(0,n)).slice(0,Math.max(n,rows.filter(r=>r.leak).length));
+function sessCell(t,unit){ if(!t) return '–'; const v=`${sgn(t.b*24,x=>fmtV(x,unit))}${PER_DAY} · R² ${nf2.format(t.r2)}`; return isLeak(t,unit)? {t:v,cls:'yes',leak:true} : v; }
+function sessionTrends(g){
+  const pg=PG.filter(l=>l.bt===g.bt && l.ts>=g.bts+WARMUP);
+  const o=pg.length>=3? envTrend(pg,l=>l.other) : null;
+  const gs=g.warm.filter(s=>s.gsh!=null&&s.gsh>=0); const gt=gs.length>=10&&gs.some(s=>s.gsh>0)? envTrend(gs,s=>s.gsh) : null;
+  return {o,gt};
+}
+function sections(){
+  const out=[];
+  out.push({id:'rules',title:tr(`Rules triggered (${RULES.length})`,`Règles déclenchées (${RULES.length})`),
+    head:[[tr('Rule','Règle')],[tr('Measurement that triggers it','Mesure qui la déclenche')],[tr('Action','Action')],[tr('Source','Source')]],
+    rows:RULES.map(r=>[r.id,r.cond,r.act,r.src.length? r.src : '–']), empty:tr('None.','Aucune.')});
+  if(GROW){
+    const head=[[tr('Type','Type')],[tr('Item','Élément')],[tr('Now','Actuel'),1],[tr('Change','Variation'),1],[tr('MB/day','Mo/jour'),1],[tr('%/day','%/jour'),1],['R²',1],[tr('Observed','Durée'),1],[tr('Leak','Fuite')]];
+    const mk=r=>{ const a=[CAT[r.cat], r.sub? `${r.l} · ${r.sub}` : r.l].concat(growthCells(r)); if(r.leak) a.cls='leak'; return a; };
+    out.push({id:'grow',title:tr(`What grows — current kernel session (since ${fmtDT(CUR.bts)})`,`Ce qui grossit — session noyau en cours (depuis le ${fmtDT(CUR.bts)})`),note:critNote(),
+      head,rows:pickRows(GROW.rows,30).map(mk),empty:tr('Not enough readings yet (3 hours needed).','Pas encore assez de relevés (3 heures nécessaires).')});
+    const hh=head.slice(); hh[4]=[tr('Per day','Par jour'),1];
+    out.push({id:'handles',title:tr('Handles — current kernel session','Handles — session noyau en cours'),head:hh,rows:pickRows(GROW.hrows,10).map(mk),empty:tr('Not enough readings yet.','Pas encore assez de relevés.')});
+  }
+  out.push({id:'sess',title:tr('Kernel sessions (cold boot to cold boot)','Sessions noyau (de démarrage à froid en démarrage à froid)'),
+    note:tr('Same criterion; a cell marked “leak” meets it. “Shut down” with fast startup keeps the session going.','Même critère ; une case marquée « fuite » le remplit. « Arrêter » avec le démarrage rapide ne termine pas la session.'),
+    head:[[tr('Kernel booted','Noyau démarré le')],[tr('Recorded','Durée'),1],[tr('Fast startups','Démarrages rapides'),1],[tr('Unattributed','Non attribuée'),1],[tr('Other active','Autre active'),1],[tr('Non-paged pool','Pool non paginé'),1],[tr('Paged pool','Pool paginé'),1],[tr('Shared GPU','GPU partagée'),1],['Handles',1],[tr('Used start → end','Utilisée début → fin'),1]],
+    rows:[...SESS].reverse().map(g=>{ const x=sessionTrends(g); return [fmtDT(g.bts)+(g===CUR?tr(' (current)',' (en cours)'):''), fmtDur(g.end-g.start), String(g.fast), sessCell(g.trNa,'mb'), sessCell(x.o,'mb'), sessCell(g.trNp,'mb'), sessCell(g.trPp,'mb'), sessCell(x.gt,'mb'), sessCell(g.trH,'n'), `${go(g.head.used)} → ${go(g.tail.used)}`]; }),
+    empty:tr('No data yet.','Pas encore de données.')});
+  out.push({id:'cfg',title:tr('Configuration','Configuration'),head:[[tr('Item','Élément')],[tr('Value','Valeur')]],rows:configRows()});
+  if(GROW && GPUG && GPUG.procs.length)
+    out.push({id:'gpuProc',title:tr('GPU memory per process (last reading)','Mémoire GPU par processus (dernier relevé)'),head:[[tr('Process','Processus')],[tr('Shared','Partagée'),1],[tr('Dedicated','Dédiée'),1]],
+      rows:GPUG.procs.slice(0,10).map(p=>[p[0],mo(p[1]),mo(p[2]||0)])});
+  if(STEPS && STEPS.fams.length)
+    out.push({id:'steps',title:tr('Steps of unattributed memory at events (current session)','Paliers de la mémoire non attribuée aux événements (session en cours)'),
+      note:tr(`Jump = median 5–35 min after − median 30–1 min before. Usual 30-minute change away from events: ±${mo(STEPS.noise)}. Significant: ≥ 2 times, mean ≥ 150 MB and > 3 × that change, ⅔ of jumps > 100 MB.`,`Saut = médiane 5 à 35 min après − médiane 30 à 1 min avant. Variation habituelle sur 30 min hors événement : ±${mo(STEPS.noise)}. Significatif : ≥ 2 fois, moyenne ≥ 150 Mo et > 3 × cette variation, ⅔ des sauts > 100 Mo.`),
+      head:[[tr('Event','Événement')],[tr('Times','Fois'),1],[tr('Mean jump','Saut moyen'),1],[tr('Total','Total'),1],[tr('Share of growth','Part de la croissance'),1],[tr('Significant','Significatif')]],
+      rows:STEPS.fams.map(x=>[x.f.l,String(x.n),sgn(x.mean,mo),sgn(x.sum,mo),STEPS.total>0?pc(Math.min(1,Math.max(0,x.sum/STEPS.total))):'–',x.sig?{t:tr('yes','oui'),cls:'yes'}:tr('no','non')])});
+  if(CORR)
+    out.push({id:'corr',title:tr(`Pace of unattributed memory by situation (${CORR.hours} hours, current session)`,`Rythme de la mémoire non attribuée selon la situation (${CORR.hours} heures, session en cours)`),
+      note:tr(`Average ${sgn(CORR.overall,mo)}/h. Linked when t ≥ 3 and the pace when present is ≥ 20 MB/h and ≥ 2 × the pace otherwise.`,`Moyenne ${sgn(CORR.overall,mo)}/h. Lié quand t ≥ 3 et que le rythme en présence est ≥ 20 Mo/h et ≥ 2 × le rythme sinon.`),
+      head:[[tr('Factor','Facteur')],[tr('Pace when present','Rythme si présent'),1],[tr('Pace otherwise','Rythme sinon'),1],[tr('Hours','Heures'),1],['t',1],[tr('Linked','Lié')]],
+      empty:tr('No factor present during at least 4 hours and absent during at least 4 hours.','Aucun facteur présent au moins 4 heures et absent au moins 4 heures.'),
+      rows:CORR.rows.slice(0,10).map(r=>[r.lbl,`${sgn(r.mi,mo)}/h`,`${sgn(r.mo,mo)}/h`,`${r.ni} / ${r.no}`,nf1.format(r.t),CORR.strong.includes(r)?{t:tr('yes','oui'),cls:'yes'}:tr('no','non')])});
+  if(PTR){
+    const ok=!PTR.err;
+    out.push({id:'trace',title:tr(`Call-stack trace of ${tagLabel(PTR.tag)} (${fmtDT(pt(PTR.t))}, ${Math.round(PTR.sec/60)} min)`,`Trace des piles d'appels de ${tagLabel(PTR.tag)} (${fmtDT(pt(PTR.t))}, ${Math.round(PTR.sec/60)} min)`),
+      note: ok? tr(`${PTR.allocs} allocations, ${PTR.frees} given back, ${PTR.outN} not given back (${mo(PTR.outKb/1024)}). Driver = first module above the kernel and fltmgr in each call stack.`,`${PTR.allocs} allocations, ${PTR.frees} rendues, ${PTR.outN} non rendues (${mo(PTR.outKb/1024)}). Pilote = premier module au-dessus du noyau et de fltmgr dans chaque pile.`) : tr(`Failed: ${PTR.err}`,`Échec : ${PTR.err}`),
+      head:[[tr('Driver','Pilote')],[tr('Publisher','Éditeur')],[tr('Allocations','Allocations'),1],[tr('Not given back','Non rendues'),1],[tr('Share','Part'),1]],
+      rows: ok? (PTR.owners||[]).map(o=>[`${o.m}${o.desc?' — '+o.desc:''}`,o.company||'',String(o.allocs),`${o.n} (${mo(o.kb/1024)})`,PTR.outKb>0?pc(o.kb/PTR.outKb):'–']) : []});
+    if(ok && (PTR.procs||[]).length)
+      out.push({id:'traceProc',title:tr('Processes behind the allocations not given back','Processus à l\'origine des allocations non rendues'),head:[[tr('Process','Processus')],[tr('Allocations','Allocations'),1],[tr('Not given back','Non rendues'),1]],
+        rows:PTR.procs.map(p=>[p.m,String(p.n),mo(p.kb/1024)])});
+  }
+  if(MF.length)
+    out.push({id:'mf',title:tr('File-system filters loaded (fltmc filters)','Filtres de fichiers chargés (fltmc filters)'),head:[[tr('Filter','Filtre')],['Altitude',1],[tr('File','Fichier')],[tr('Publisher','Éditeur')],['Version']],
+      rows:MF.map(f=>{ const a=[f.name,f.altitude||'',f.file||'',f.company||'',f.version||'']; if(!MS_FILTER.test(f.company||'')) a.cls='leak'; return a; })});
+  return out;
+}
+function configRows(){
+  const R=[], yn=v=> v===1||v===true? tr('on','activé') : v===0||v===false? tr('off','désactivé') : '?';
+  R.push([tr('Machine','Machine'),[SYS.manufacturer,SYS.model].filter(Boolean).join(' ')||'?']);
+  R.push([tr('Form factor','Format'),(CFG.laptop===true? tr('laptop','portable') : CFG.laptop===false? tr('desktop','fixe') : '?')+(CFG.chassis.length?tr(` (SMBIOS chassis ${CFG.chassis.join(', ')}`,` (châssis SMBIOS ${CFG.chassis.join(', ')}`)+(CFG.bat!=null?tr(`, ${CFG.bat} battery)`,`, ${CFG.bat} batterie)`):')'):'')]);
+  if(SYS.cpu) R.push([tr('Processor','Processeur'),SYS.cpu]);
+  R.push(['RAM',[SYS.ramInstalledMB? go(SYS.ramInstalledMB)+tr(' installed',' installée') : '', LAST? go(LAST.tot)+tr(' usable',' utilisable') : ''].filter(Boolean).join(' · ')||'?']);
+  CFG.gpus.forEach((g,i)=>R.push([`GPU ${i+1}`,`${g.n} · ${g.integrated?tr('integrated','intégrée'):tr('dedicated','dédiée')} · ${g.active?tr('active','active'):tr(`inactive (code ${g.error})`,`inactive (code ${g.error})`)} · ${gpuDrv(g)}${g.shared!=null?tr(` · shared ${mo(g.shared)}, dedicated ${mo(g.ded||0)}`,` · partagée ${mo(g.shared)}, dédiée ${mo(g.ded||0)}`):''}`]));
+  R.push([tr('Graphics mode','Mode graphique'),{hybrid:tr('hybrid (integrated + dedicated active)','hybride (intégrée + dédiée actives)'),dgpu:tr('dedicated only','dédiée seule'),igpu:tr('integrated only','intégrée seule')}[CFG.mode]||'?']);
+  if(SYS.os) R.push(['Windows',`${SYS.os}${SYS.build?` (build ${SYS.build})`:''}`]);
+  R.push([tr('Fast startup','Démarrage rapide'),yn(FAST)]);
+  if(SYS.hibernation!=null) R.push([tr('Hibernation','Veille prolongée'),yn(SYS.hibernation)]);
+  R.push([tr('Virtualization-based security','Sécurité par virtualisation (VBS)'),SYS.vbs===2?tr('running','en cours'):SYS.vbs===1?tr('enabled, not running','activée, pas en cours'):SYS.vbs===0?tr('off','désactivée'):'?']);
+  if(SYS.pagefileAuto!=null) R.push([tr('Page file','Fichier d\'échange'),SYS.pagefileAuto?tr('managed by Windows','géré par Windows'):tr('manual size','taille manuelle')]);
+  if(LAST) R.push([tr('Kernel booted','Noyau démarré'),`${fmtDT(LAST.bts)} (${fmtDur(NOW-LAST.bts)})${CUR&&CUR.fast?tr(`, ${CUR.fast} fast startup(s) since`,`, ${CUR.fast} démarrage(s) rapide(s) depuis`):''}`]);
+  R.push([tr('Advanced measurements','Mesures avancées'),D.advOn? (PG.length? tr(`on, ${PG.length} readings`,`activées, ${PG.length} relevés`) : ADV.ok===false? tr(`on, failing: ${ADV.err||'?'}`,`activées, en échec : ${ADV.err||'?'}`) : tr('on, no reading yet','activées, pas encore de relevé')) : tr('off','désactivées')]);
+  R.push([tr('Pool tags','Tags du pool'),PT.length? tr(`${PT.length} readings`,`${PT.length} relevés`) : D.ptStatus==='denied'? tr('refused (administrator rights needed: advanced measurements)','refusés (droits administrateur nécessaires : mesures avancées)') : (D.ptStatus||tr('none','aucun'))]);
+  return R;
+}
+const SECTIONS = sections();
+function cellHtml(c,num){
+  const td=(cls,html)=>`<td${cls.trim()?` class="${cls.trim()}"`:''}>${html}</td>`, n=num?'n':'';
+  if(c==null||c==='') return td(n,'–');
+  if(Array.isArray(c)) return td(n,c.map(x=>`<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>`).join('<br>'));
+  if(typeof c==='object') return td(n+' '+(c.cls||''),c.u?`<a href="${esc(c.u)}" target="_blank" rel="noopener">${esc(c.t)}</a>`:esc(c.t));
+  return td(n,esc(c));
+}
+function renderReport(){
+  document.getElementById('report').innerHTML=SECTIONS.map(s=>`<div class="panel" id="sec-${s.id}"><h2>${esc(s.title)}</h2>${s.note?`<p class="note">${esc(s.note)}</p>`:''}${s.rows.length?
+    `<div class="scroll"><table class="data"><thead><tr>${s.head.map(h=>`<th class="${h[1]?'n':''}">${esc(h[0])}</th>`).join('')}</tr></thead><tbody>${s.rows.map(r=>`<tr${r.cls?` class="${r.cls}"`:''}>${r.map((c,i)=>cellHtml(c,(s.head[i]||[])[1])).join('')}</tr>`).join('')}</tbody></table></div>`
+    : `<p class="mut">${esc(s.empty||'–')}</p>`}</div>`).join('');
+}
+function cellMd(c){
+  const e=x=>String(x).replace(/\|/g,'\\|').replace(/\n/g,' ');
+  if(c==null||c==='') return '–';
+  if(Array.isArray(c)) return c.map(x=>`[${e(x.t)}](${x.u})`).join(', ');
+  if(typeof c==='object') return c.u? `[${e(c.t)}](${c.u})` : (c.cls==='yes'&&c.leak? `**${e(c.t)}** (${tr('leak','fuite')})` : c.cls==='yes'? `**${e(c.t)}**` : e(c.t));
+  return e(c);
 }
 
 /* ======================================================================= charts */
@@ -1353,81 +1046,31 @@ function renderEvTable(){
     : `<tr><td class="mut">${tr('No events for the selected filters.','Aucun événement pour les filtres choisis.')}</td></tr>`;
 }
 
-/* ======================================================================= markdown export */
+/* ======================================================================= markdown export: the same tables, no prose */
 function buildMarkdown(){
   const L=[];
-  L.push(`# MemWatch - ${tr('analysis of','analyse du')} ${fmtDT(NOW)}`,'');
-  L.push(`${tr('PC','PC')}: ${D.host||'?'} · MemWatch ${D.ver||'?'}${D.upd?tr(` (update ${D.upd} available)`,` (mise à jour ${D.upd} disponible)`):''} · ${tr('readings from','relevés du')} ${S.length?fmtDT(S[0].ts):'?'} ${tr('to','au')} ${LAST?fmtDT(LAST.ts):'?'} (${S.length} ${tr('points','points')}, ${EV.length} ${tr('events','événements')})`);
-  L.push(`${tr('Pool tags','Tags du pool')}: ${PT.length?tr(`${PT.length} readings`,`${PT.length} relevés`):(D.ptStatus||tr('none','aucun'))} · ${tr('Advanced measurements','Mesures avancées')}: ${D.advOn?(PG.length?tr(`on, ${PG.length} readings`,`activées, ${PG.length} relevés`):tr('on, no reading yet','activées, pas encore de relevé')):tr('off','désactivées')}`,'');
-  if(VERDICT){
-    L.push('## Verdict','',`**${VERDICT.title}**`,'');
-    VERDICT.lines.forEach(l=>L.push(l,''));
-    if(VERDICT.next.length){ L.push(tr('What to do:','Que faire :'),''); VERDICT.next.forEach((n,i)=>L.push(`${i+1}. ${n}`)); L.push(''); }
-    VERDICT.also.forEach(a=>L.push(tr('Also: ','À part : ')+a,''));
-    L.push('---','',tr('# Appendix: measurements and detailed analyses','# Annexe : mesures et analyses détaillées'),'',tr('_Everything below is for checking the verdict; there is nothing more to do._','_Tout ce qui suit sert à vérifier le verdict ; il n\'y a rien de plus à faire._'),'');
+  L.push(`# MemWatch ${D.ver||'?'} · ${D.host||'?'} · ${fmtDT(NOW)}`,'');
+  L.push(`${tr('Readings','Relevés')}${tr(': ',' : ')}${S.length?fmtDT(S[0].ts):'?'} → ${LAST?fmtDT(LAST.ts):'?'} (${S.length} points, ${EV.length} ${tr('events','événements')})${D.upd?tr(` · update ${D.upd} available`,` · mise à jour ${D.upd} disponible`):''}`,'');
+  const table=(head,rows)=>{ L.push('| '+head.map(h=>h[0]).join(' | ')+' |','|'+head.map(h=>h[1]?'---:':'---').join('|')+'|'); rows.forEach(r=>L.push('| '+head.map((h,i)=>cellMd(r[i])).join(' | ')+' |')); L.push(''); };
+  if(LAST){
+    L.push(tr(`## Current state (${fmtDT(LAST.ts)})`,`## État actuel (${fmtDT(LAST.ts)})`),'');
+    table([[tr('Item','Élément')],[tr('Value','Valeur'),1]],[
+      [tr('Used','Utilisée'),`${go(LAST.used)} / ${go(LAST.tot)}`],[tr('Available','Disponible'),go(LAST.avail)],[tr('Programs, private RAM','Programmes, RAM privée'),go(LAST.priv)],
+      [tr('Unattributed','Non attribuée'),go(LAST.na)],[tr('Paged pool (total)','Pool paginé (total)'),mo(LAST.ppv)],[tr('Non-paged pool','Pool non paginé'),mo(LAST.np)],
+      [tr('Compressed memory','Mémoire compressée'),mo(LAST.mc||0)],['VBS',mo(LAST.vbs||0)],[tr('Given to the hypervisor','Cédée à l\'hyperviseur'),LAST.hv>=0?mo(LAST.hv):'–'],
+      [tr('Shared GPU memory','Mémoire GPU partagée'),LAST.gsh>=0&&LAST.gsh!=null?mo(LAST.gsh):'–'],[tr('Committed','Validée'),`${go(LAST.com)} / ${go(LAST.lim)}`],['Handles',nf0.format(LAST.h||0)]]);
+  }
+  for(const s of SECTIONS){
+    L.push(`## ${s.title}`,''); if(s.note) L.push(`_${s.note}_`,'');
+    if(s.rows.length) table(s.head,s.rows); else L.push(s.empty||'–','');
   }
   if(LAST){
-    L.push(tr(`## Current state (last reading ${fmtDT(LAST.ts)})`,`## État actuel (dernier relevé ${fmtDT(LAST.ts)})`),'');
-    L.push(`- ${tr('Used','Utilisée')}: ${go(LAST.used)} / ${go(LAST.tot)} · ${tr('available','disponible')} ${go(LAST.avail)} (${tr('standby cache','cache en attente')} ${go(LAST.sb||0)}, ${tr('free','libre')} ${go(LAST.free||0)})`);
-    L.push(`- ${tr('Programs (private RAM)','Programmes (RAM privée)')}: ${go(LAST.priv)} · ${tr('compressed memory','mémoire compressée')} ${mo(LAST.mc||0)} · VBS ${mo(LAST.vbs||0)} · ${tr('unattributed','non attribuée')}: ${go(LAST.na)}${CUR&&CUR.trNa?tr(` (baseline ${go(CUR.trNa.last)})`,` (ligne de base ${go(CUR.trNa.last)})`):''}`);
-    L.push(`- ${tr('Paged pool','Pool paginé')} ${mo(LAST.pp)} ${tr('in RAM','en RAM')} (${mo(LAST.ppv)} ${tr('total','au total')}) · ${tr('non-paged pool','pool non paginé')} ${mo(LAST.np)} · ${tr('drivers','pilotes')} ${mo(LAST.drv+LAST.code)} · ${tr('active file cache','cache fichiers actif')} ${mo(LAST.fc)} · ${tr('modified','modifiées')} ${mo(LAST.mod)}${LAST.hv>=0?` · ${tr('hypervisor','hyperviseur')} ${mo(LAST.hv)}`:''}`);
-    L.push(`- ${tr('Committed','Validée')}: ${go(LAST.com)} / ${go(LAST.lim)} (${tr('by processes','par les processus')}: ${go(LAST.pcom)}) · handles: ${nf0.format(LAST.h||0)}`);
-    L.push(`- ${tr('Kernel started','Noyau démarré le')} ${fmtDT(LAST.bts)} (${fmtDur(NOW-LAST.bts)})`);
-    L.push(`- ${tr('Fast startup','Démarrage rapide')}: ${FAST===1?tr('on','activé'):FAST===0?tr('off','désactivé'):'?'} · VBS: ${SYS.vbs===2?tr('running','en cours'):SYS.vbs===1?tr('enabled, not running','activée, pas en cours'):SYS.vbs===0?tr('off','désactivée'):'?'}`,'');
-    L.push(tr('Biggest programs:','Plus gros programmes :'),'');
-    (LAST.p||[]).slice().sort((a,b)=>b[1]-a[1]).slice(0,12).forEach(a=>L.push(`- ${a[0]}${IGNORE_GROWTH.test(a[0])?tr(' (system, not a program)',' (système, pas un programme)'):''}: ${mo(a[1])} ${tr('private RAM','RAM privée')}, ${mo(a[2])} ${tr('committed','validée')}, ${a[3]} ${tr('processes','processus')}, ${a[4]} handles`));
-    L.push('');
+    L.push(tr('## Biggest programs (last reading)','## Plus gros programmes (dernier relevé)'),'');
+    table([[tr('Process','Processus')],[tr('Private RAM','RAM privée'),1],[tr('Committed','Validée'),1],[tr('Instances','Instances'),1],['Handles',1]],
+      (LAST.p||[]).slice().sort((a,b)=>b[1]-a[1]).slice(0,12).map(a=>[a[0],mo(a[1]),mo(a[2]),String(a[3]),nf0.format(a[4])]));
   }
-  if(PTG&&PTG.rows.length){
-    L.push(tr(`## Pool tags (current kernel session, ${fmtDur(PTG.spanH*H)})`,`## Tags du pool (session noyau en cours, ${fmtDur(PTG.spanH*H)})`),'','| Tag | '+tr('Now','Actuel')+' | '+tr('Change','Variation')+' | '+tr('Per day','Par jour')+' | R² | '+tr('Owner','Propriétaire')+' |','|---|---|---|---|---|---|');
-    PTG.rows.slice(0,15).forEach(r=>L.push(`| \`${r.n}\` | ${mo(r.cur)} | ${sgn(r.g,mo)} | ${sgn(r.perDay,mo)} | ${r.r2==null||Math.abs(r.g)<1?'–':nf2.format(r.r2)} | ${tagInfo(r.n)||'?'} |`));
-    L.push('');
-  }
-  if(PGG){
-    L.push(tr(`## Page-by-page breakdown (${fmtDT(PGG.a.ts)} → ${fmtDT(PGG.b.ts)})`,`## Répartition page par page (${fmtDT(PGG.a.ts)} → ${fmtDT(PGG.b.ts)})`),'');
-    PGG.rows.forEach(r=>L.push(`- ${r.l}: ${mo(r.cur)} (${sgn(r.g,mo)})`));
-    L.push('');
-  }
-  if(PTR){
-    L.push(tr(`## Call-stack trace of ${tagLabel(PTR.tag)} (${fmtDT(pt(PTR.t))}, ${Math.round(PTR.sec/60)} min)`,`## Trace des piles d'appels de ${tagLabel(PTR.tag)} (${fmtDT(pt(PTR.t))}, ${Math.round(PTR.sec/60)} min)`),'');
-    if(PTR.err) L.push(tr(`Failed: ${PTR.err}`,`Échec : ${PTR.err}`),'');
-    else {
-      L.push(tr(`${PTR.allocs} allocations, ${PTR.frees} given back, ${PTR.stacks} call stacks, ${PTR.outN} not given back (${mo(PTR.outKb/1024)}).`,`${PTR.allocs} allocations, ${PTR.frees} rendues, ${PTR.stacks} piles d'appels, ${PTR.outN} non rendues (${mo(PTR.outKb/1024)}).`),'');
-      L.push('| '+tr('Driver (first one above the kernel and fltmgr)','Pilote (premier au-dessus du noyau et de fltmgr)')+' | '+tr('Publisher','Éditeur')+' | '+tr('Allocations','Allocations')+' | '+tr('Not given back','Non rendues')+' |','|---|---|---|---|');
-      (PTR.owners||[]).forEach(o=>L.push(`| ${o.m}${o.desc?' — '+o.desc:''} | ${o.company||''} | ${o.allocs} | ${o.n} (${mo(o.kb/1024)}) |`));
-      if((PTR.procs||[]).length) L.push('',tr('Processes that triggered the allocations not given back: ','Processus à l\'origine des allocations non rendues : ')+PTR.procs.map(p=>`${p.m} (${mo(p.kb/1024)})`).join(', '));
-      L.push('');
-    }
-  }
-  if(CORR){
-    L.push(tr(`## Leak pace by situation (${CORR.hours} hours of the current kernel session)`,`## Rythme de la fuite selon la situation (${CORR.hours} heures de la session noyau en cours)`),'');
-    L.push(tr(`Average: ${sgn(CORR.overall,mo)}/h. A factor is linked to the leak when t ≥ 3.`,`Moyenne : ${sgn(CORR.overall,mo)}/h. Un facteur est lié à la fuite quand t ≥ 3.`),'');
-    L.push('| '+tr('Factor','Facteur')+' | '+tr('Pace when present','Rythme si présent')+' | '+tr('Pace otherwise','Rythme sinon')+' | '+tr('Hours','Heures')+' | t |','|---|---|---|---|---|');
-    CORR.rows.slice(0,8).forEach(r=>L.push(`| ${r.lbl} | ${sgn(r.mi,mo)}/h | ${sgn(r.mo,mo)}/h | ${r.ni} / ${r.no} | ${nf1.format(r.t)} |`));
-    L.push('');
-  }
-  if(GPUG){
-    L.push(tr(`## Graphics memory (shared GPU memory, current kernel session)`,`## Mémoire graphique (mémoire GPU partagée, session noyau en cours)`),'');
-    L.push(tr(`Total shared: ${go(GPUG.t.first)} → ${go(GPUG.t.last)} (${sgn(GPUG.g,mo)}).`,`Partagée au total : ${go(GPUG.t.first)} → ${go(GPUG.t.last)} (${sgn(GPUG.g,mo)}).`),'');
-    GPUG.adapters.forEach(a=>L.push(`- ${a.n} : ${tr('shared','partagée')} ${mo(a.cur)} (${sgn(a.g,mo)}), ${tr('dedicated','dédiée')} ${mo(a.ded)}`));
-    if(GPUG.procs.length) L.push('',tr('Biggest users: ','Plus gros utilisateurs : ')+GPUG.procs.slice(0,6).map(p=>`${p[0]} (${mo(p[1])})`).join(', '));
-    L.push('');
-  }
-  if(MF.length){
-    L.push(tr('## File-system filters loaded','## Filtres de fichiers chargés'),'','| '+tr('Filter','Filtre')+' | Altitude | '+tr('File','Fichier')+' | '+tr('Publisher','Éditeur')+' | Version |','|---|---|---|---|---|');
-    MF.forEach(f=>L.push(`| ${f.name} | ${f.altitude||''} | ${f.file||''} | ${f.company||''} | ${f.version||''} |`)); L.push('');
-  }
-  L.push(tr('## Analyses and recommendations','## Analyses et recommandations'),'');
-  for(const f of FINDINGS){
-    L.push(`### [${sevLabel[f.sev]}] ${f.title}`); if(f.conf) L.push(LBL.conf+f.conf); L.push('');
-    if(f.hyp) L.push(`**${LBL.hyp}**: ${f.hyp}`,'');
-    if(f.evidence&&f.evidence.length){ L.push(`**${LBL.ev}**:`); f.evidence.forEach(e=>L.push('- '+e)); L.push(''); }
-    if(f.recs&&f.recs.length){ L.push(`**${LBL.rec}**:`); f.recs.forEach(r=>L.push('- '+r.replace(/<\/?b>/g,'**').replace(/<\/?code>/g,'`'))); L.push(''); }
-  }
-  L.push(tr('## Kernel sessions','## Sessions noyau'),'','| '+SESS_HEAD.join(' | ')+' |','|'+SESS_HEAD.map(()=>'---').join('|')+'|');
-  for(const g of SESS){ const sl=g.trNa&&g.wSpanH>=6? sgn(g.trNa.b*24,mo)+PER_DAY:'–'; L.push(`| ${fmtDT(g.bts)} | ${fmtDur(g.end-g.start)} | ${g.fast} | ${g.logoffs} | ${go(g.head.used)} → ${go(g.tail.used)} | ${go(g.head.priv)} → ${go(g.tail.priv)} | ${g.trNa? go(g.trNa.first)+' → '+go(g.trNa.last) : go(g.head.na)+' → '+go(g.tail.na)} | ${sl} | ${mo(g.head.np)} → ${mo(g.tail.np)} |`); }
-  L.push('',tr('## Latest events','## Derniers événements'),'');
-  EV.slice(-40).reverse().forEach(e=>L.push(`- ${fmtDT(e.ts)} · ${evLabel(e.k)}${e.d?' · '+evDetail(e):''}`));
+  L.push(tr('## Latest events','## Derniers événements'),'');
+  table([[tr('Date','Date')],[tr('Event','Événement')],[tr('Detail','Détail')]],EV.slice(-40).reverse().map(e=>[fmtDT(e.ts),evLabel(e.k),evDetail(e)]));
   return L.join('\n');
 }
 document.getElementById('btnMd').addEventListener('click',()=>{
@@ -1446,7 +1089,7 @@ document.getElementById('rangeBar').addEventListener('click',e=>{ const b=e.targ
 document.getElementById('rangeBar2').addEventListener('click',e=>{ const b=e.target.closest('button[data-h]'); if(b) setRange(+b.dataset.h); });
 window.addEventListener('resize',redrawAll);
 
-renderHeader(); renderFindings(); renderSessions(); renderEvToggles(); renderEvTable();
+renderHeader(); renderReport(); renderEvToggles(); renderEvTable();
 document.querySelectorAll('.dataInfo').forEach(el=>el.innerHTML = tr(
   `${S.length} points (${MINS.length} minute readings over the last ${D.minuteHours||48} hours + ${AGGS.length} 15-minute averages), ${EV.length} events. Folder: <code>${esc(D.dataDir||'')}</code>. Kept for ${D.retention||90} days. Source code: <a href="${esc(D.repo||'')}" style="color:#4e8ff7">${esc(D.repo||'')}</a>.`,
   `${S.length} points (${MINS.length} relevés minute sur les ${D.minuteHours||48} dernières heures + ${AGGS.length} moyennes de 15 min), ${EV.length} événements. Dossier : <code>${esc(D.dataDir||'')}</code>. Conservation : ${D.retention||90} jours. Code source : <a href="${esc(D.repo||'')}" style="color:#4e8ff7">${esc(D.repo||'')}</a>.`));

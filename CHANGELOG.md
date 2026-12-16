@@ -3,6 +3,28 @@
 All notable changes to MemWatch are listed here. To publish a release, add a section for the new version,
 set the same number in `version.txt` and push to `main`: CI builds, tests and publishes it.
 
+## [2.0.0] - 2026-12-16
+
+Numbers and fixed rules instead of hypotheses and advice: the dashboard diagnoses any PC on its own.
+
+- **What grows**: one table for the current kernel session with every process (private RAM, handles), kind of
+  memory (unattributed, pools, committed, hypervisor, compressed, shared GPU), page category (advanced
+  measurements), pool tag and graphics chip: current value, change, MB/day, %/day, R², time observed, leak yes/no.
+- **One leak criterion** for every series, written under the table: slope ≥ 50 MB/day (handles ≥ 2,000/day) with
+  R² ≥ 0.8 over at least 12 hours, computed on hourly minimums.
+- **Kernel sessions**: the same metrics per session (unattributed, other active, pools, shared GPU, handles), so a
+  restart after a change reads as a before / after.
+- **Configuration**: laptop or desktop (SMBIOS chassis type, battery), each graphics chip integrated or dedicated,
+  active or not, with its driver version and date, hybrid / dedicated-only mode, fast startup, VBS, page file.
+- **Rules**: deterministic conditions on those numbers, each listed with the measurement that triggers it, one
+  targeted action and a source (Microsoft Learn, Sysinternals, DirectX blog): hybrid laptop or desktop with a leak
+  outside the pools → dedicated-GPU mode (Lenovo Vantage, Armoury Crate, MSI Center, OMEN Gaming Hub) or the BIOS;
+  shared GPU memory of one chip → its driver with the installed version; pool tag → its owner, call-stack trace or
+  third-party file-system filters; process private memory or handles; fast startup with a kernel leak; before /
+  after; pace linked to a program; steps at wake-ups; committed memory near the limit. No rule met, nothing shown.
+- Removed: the verdict, hypotheses, confidence levels, generic recommendations and “leave it running” notes.
+- The Markdown report holds the same tables, without prose.
+
 ## [1.4.1] - 2026-12-14
 
 Says clearly when a change fixed the leak.

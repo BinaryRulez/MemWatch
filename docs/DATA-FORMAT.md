@@ -99,7 +99,7 @@ allocations), and by the process that triggered them (`procs`).
 
 `window.MW = { ver, gen, lang, host, repo, sampleSec, aggMin, retention, minuteHours, dataDir, sys, names, upd, advOn, adv, ptStatus, tagmap, mf, ptr, min, agg, ev, pt, pg }`
 where `min` holds the last 48 hours of minute readings, `agg` the 15-minute history, `ev` the events,
-`names` every current process name, `sys` a few system facts (fast startup, VBS, GPUs, third-party drivers…),
+`names` every current process name, `sys` a few system facts (fast startup, VBS, GPUs `{name, driver, driverDate, error}` — `error` is the device-manager code, 0 = working —, `chassis` SMBIOS chassis types, `battery` number of batteries — 2.0+, third-party drivers…),
 `upd` the version offered by the update check, `advOn` / `adv` the state of advanced measurements, `pt` the pool tag
 readings (first reading of each kernel session + last 7 days), `mf` the content of `minifilters.json`, `ptr` the content of `pooltrace.json` and `pg` the
 page-by-page readings.

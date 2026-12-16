@@ -76,7 +76,7 @@ namespace MemWatch.Export
                 sb.AppendLine("1. **Analyse les données** : qu'est-ce qui consomme la mémoire au fil du temps, qu'est-ce qui grossit, est-ce que ça repart à zéro au redémarrage, à l'arrêt (démarrage rapide) ou à la fermeture de session ? Donne tes hypothèses avec un niveau de confiance et des recommandations concrètes.");
                 sb.AppendLine("2. **Améliore MemWatch sur tous ses aspects** (collecte, analyses, tableau de bord, installation, performances, robustesse). Le code source de cette version est ici : " + AppInfo.RepoUrl + "/tree/" + tag + " (format des données : `docs/DATA-FORMAT.md`).");
                 sb.AppendLine("3. Propose les modifications sous forme de fichiers complets ou de pull request, en gardant la compatibilité .NET Framework 4.8 et les deux langues (anglais et français).").AppendLine();
-                sb.AppendLine("Si le tableau de bord a produit un fichier `memwatch-analysis-*.md` (bouton « Télécharger l'analyse »), il est joint aussi.").AppendLine();
+                sb.AppendLine("Si le tableau de bord a produit un fichier `memwatch-analysis-*.md` (bouton « Télécharger le rapport »), il est joint aussi.").AppendLine();
             }
             else
             {
@@ -84,7 +84,7 @@ namespace MemWatch.Export
                 sb.AppendLine("1. **Analyse the data**: what uses memory over time, what keeps growing, and does it reset on restart, on shutdown (fast startup) or on sign-out? Give hypotheses with a confidence level and concrete recommendations.");
                 sb.AppendLine("2. **Improve MemWatch in every respect** (collection, analyses, dashboard, installation, performance, robustness). The source code of this version is at " + AppInfo.RepoUrl + "/tree/" + tag + " (data format: `docs/DATA-FORMAT.md`).");
                 sb.AppendLine("3. Propose changes as complete files or a pull request, keeping .NET Framework 4.8 compatibility and both languages (English and French).").AppendLine();
-                sb.AppendLine("If the dashboard produced a `memwatch-analysis-*.md` file (\"Download analysis\" button), it is attached too.").AppendLine();
+                sb.AppendLine("If the dashboard produced a `memwatch-analysis-*.md` file (\"Download report\" button), it is attached too.").AppendLine();
             }
 
             sb.AppendLine(fr ? "## Résumé par session noyau (entre deux démarrages à froid)" : "## Summary per kernel session (between two cold boots)").AppendLine();

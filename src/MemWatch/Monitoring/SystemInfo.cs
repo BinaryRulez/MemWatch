@@ -34,10 +34,20 @@ namespace MemWatch.Monitoring
                     o["pagefileAuto"] = x["AutomaticManagedPagefile"] is bool b && b;
                 }
             });
+            // Chassis (SMBIOS): portable types 8-14, 30-32; a battery confirms a laptop.
+            Try(() =>
+            {
+                var types = new List<int>();
+                foreach (var x in Collector.Query("SELECT ChassisTypes FROM Win32_SystemEnclosure"))
+                    if (x["ChassisTypes"] is Array arr) types.AddRange(arr.Cast<object>().Select(v => Convert.ToInt32(v, Json.Inv)));
+                o["chassis"] = types;
+            });
+            Try(() => o["battery"] = Collector.Query("SELECT Name FROM Win32_Battery").Count);
             Try(() => o["cpu"] = Str(Collector.Query("SELECT Name FROM Win32_Processor").FirstOrDefault()?["Name"]).Trim());
-            Try(() => o["gpus"] = Collector.Query("SELECT Name, DriverVersion, DriverDate FROM Win32_VideoController").Select(x => new Dictionary<string, object>
+            Try(() => o["gpus"] = Collector.Query("SELECT Name, DriverVersion, DriverDate, ConfigManagerErrorCode FROM Win32_VideoController").Select(x => new Dictionary<string, object>
             {
                 ["name"] = Str(x["Name"]),
+                ["error"] = (int)Collector.D(x, "ConfigManagerErrorCode"),
                 ["driver"] = Str(x["DriverVersion"]),
                 ["driverDate"] = DmtfDate(x["DriverDate"]),
             }).ToList());

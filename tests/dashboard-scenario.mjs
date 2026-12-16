@@ -45,7 +45,7 @@ function run(opts) {
     min.push({ t: ts(t), bt: btOf(h), tot: 31948, used, avail: 31948 - used, com: used * 1.4, lim: 72900, pp, ppv: pp + 50, np, drv: 80, code: 20,
       fc: 400, mod: 200, sb: 9000, free: 31948 - used - 9000, priv, pcom: priv * 1.3, na, h: 150000 + i * 30, n: 280, mc: 700, vbs: 110, hv: 900 + h * 2,
       p: [['svchost', 240, 450, 81, 27000], ['Memory Compression', 700, 5, 1, 0], ['explorer', 160, 500, 1, 11000 + i]].concat(opts.ben ? [['dwm', 999, 2400, 1, 3172], ['vivaldi', 500 + 140 * h, 900 + 200 * h, 50, 20000]] : []).concat(steam ? [['steam', 450, 600, 3, 2000]] : []), tp: [], ac: 1,
-      gpu: [['AMD Radeon(TM) Graphics', 600 + (opts.gpuLeak ? 2500 * h / 24 : 0) + rnd() * 30, 0], ['NVIDIA GeForce RTX 4060 Laptop GPU', 150, 1200]],
+      gpu: (fixed(h) ? [] : [['AMD Radeon(TM) Graphics', 600 + (opts.gpuLeak ? 2500 * h / 24 : 0) + rnd() * 30, 0]]).concat([['NVIDIA GeForce RTX 4060 Laptop GPU', 150, 1200]]),
       gp: [['dwm', 400 + (opts.gpuLeak ? 2500 * h / 24 : 0), 300], ['vivaldi', 250, 100]],
       gsh: 750 + (opts.gpuLeak ? 2500 * h / 24 : 0) + rnd() * 30, gde: 1200 });
   }
@@ -60,14 +60,16 @@ function run(opts) {
   const pg = [];
   for (let i = 120; i < minutes; i += 15) {
     const t = new Date(start.getTime() + i * 60e3); const h = i / 60;
-    if (opts.ben) { pg.push({ t: ts(t), bt: btOf(h), priv: 9000 + 2000 * h / 24, file: 2000, pfm: 300, pt: 350 + 200 * h / 24, pp: 700, np: 900, pte: 540, sess: 0, meta: 300, awe: 0, lock: 400, kstk: 100, other: fixed(h) ? 20 + h / 10 : 300 + 2200 * h / 24, zero: 100, free: 2000, sb: 5000, mod: 90, bad: 0, tot: 31948, sec: 2.1 }); continue; }
+    if (opts.ben) { pg.push({ t: ts(t), bt: btOf(h), priv: 9000 + 2000 * h / 24, file: 2000, pfm: 300, pt: fixed(h) ? 300 : 350 + 200 * h / 24, pp: 700, np: 900, pte: 540, sess: 0, meta: 300, awe: 0, lock: 400, kstk: 100, other: fixed(h) ? 20 + h / 10 : 300 + 2200 * h / 24, zero: 100, free: 2000, sb: 5000, mod: 90, bad: 0, tot: 31948, sec: 2.1 }); continue; }
     pg.push({ t: ts(t), bt, priv: 5000, file: 1500, pfm: 800, pt: 300 + 900 * h / 24, pp: 900, np: 700, pte: 50, sess: 20, meta: 300, awe: 0, lock: 200, kstk: 60, other: 4000 + 600 * h / 24, zero: 100, free: 4000, sb: 9000, mod: 200, bad: 0, tot: 31948, sec: 2.1 });
   }
   const last = min[min.length - 1];
   const data = { ver: '1.1.0', gen: last.t, lang: opts.lang, host: 'TEST-PC', repo: 'https://github.com/BinaryRulez/MemWatch', sampleSec: 60, aggMin: 15, retention: 90, minuteHours: 48,
     dataDir: 'C:\\data', upd: '', advOn: true, adv: { t: last.t, ok: true, err: '', sec: 2.1 }, ptStatus: 'ok',
     tagmap: { NvXx: [['nvlddmkm.sys', 'NVIDIA Corporation', 'NVIDIA Windows Kernel Mode Driver', '32.0.15.6094']], Ntff: [['*', '40']] },
-    sys: { fastStartup: 0, vbs: 2, drivers: [['NVIDIA', 'NVIDIA GeForce RTX 4060 Laptop GPU', '32.0.15.6094', '2024-08-01'], ['Realtek', 'Realtek Audio', '6.0.9000.1', '2021-03-01']] },
+    sys: { fastStartup: opts.fast ? 1 : 0, vbs: 2, manufacturer: opts.ben ? 'LENOVO' : 'Contoso', model: opts.ben ? '83DF' : 'Tower', chassis: opts.ben ? [10] : opts.legacy ? undefined : [3], battery: opts.ben ? 1 : 0,
+      gpus: (fixAt ? [] : [{ name: 'AMD Radeon(TM) Graphics', error: 0, driver: '32.0.11016.14003', driverDate: '2025-02-18' }]).concat([{ name: 'NVIDIA GeForce RTX 4060 Laptop GPU', error: 0, driver: '32.0.15.6094', driverDate: '2024-08-01' }]),
+      drivers: [['NVIDIA', 'NVIDIA GeForce RTX 4060 Laptop GPU', '32.0.15.6094', '2024-08-01'], ['Realtek', 'Realtek Audio', '6.0.9000.1', '2021-03-01']] },
     names: ['svchost', 'NVDisplay.Container', 'RtkAudUService64', 'explorer'], min: opts.legacy ? min.map(({ mc, vbs, hv, ...rest }) => rest) : min, agg: [], ev, pt: opts.legacy ? [] : ptl, pg: opts.legacy ? [] : pg };
     if (opts.fm) {
       data.tagmap.FMfn = [['fltmgr.sys', 'Microsoft Corporation', 'Microsoft Filesystem Filter Manager', '10.0.26100.1']];
@@ -94,47 +96,39 @@ function run(opts) {
 
   const errors = /<div id="jsErrors"[^>]*>([^<]*)<\/div>/.exec(dom);
   if (errors && errors[1].trim()) throw new Error('dashboard script errors:\n' + errors[1]);
-  const expect = opts.expect || [
-    'La mémoire « non attribuée » grossit en continu',
-    'Tags du pool qui grossissent', '“NvXx”', 'nvlddmkm.sys (NVIDIA Corporation)',
-    'Répartition page par page', 'Les tables de pages grossissent',
-    'fait un palier à chaque sortie de veille',
-    'Composants à vérifier en premier', '★ tag en croissance',
-    'id="verdict" class=""', 'Les tables de pages grossissent : suspect n° 1, le pilote graphique', 'Les tags du pool n\'en expliquent que', '## Verdict',
-    'la mémoire fait un palier à chaque sortie de veille', '# Annexe : mesures et analyses détaillées', 'Détails de l\'analyse (',
-    'R² = ',
-    '## État actuel (dernier relevé', '## Tags du pool (session noyau en cours', '## Répartition page par page',
-  ];
+  const expect = opts.expect || [];
+  const reject = (opts.reject || []).concat(['class="find', 'Hypothèse', 'Hypothesis</div>', 'id="verdict"', 'Laisser tourner', 'Leave MemWatch running']);
+  if (process.env.DUMP) return;
   const missing = expect.filter(e => !dom.includes(e));
-  if (missing.length) { console.log(dom.slice(dom.indexOf('id="findings"'), dom.indexOf('id="findings"') + 20000)); throw new Error('missing in the analyses: ' + missing.join(' | ')); }
-  const unexpected = (opts.reject || []).filter(e => dom.includes(e));
-  if (unexpected.length) throw new Error('unexpected in the analyses: ' + unexpected.join(' | '));
-  console.log(`dashboard scenario "${opts.name}" OK (${browser}): ${expect.length} expected analyses found, no script error`);
+  if (missing.length) throw new Error('missing in the report: ' + missing.join(' | '));
+  const unexpected = reject.filter(e => dom.includes(e));
+  if (unexpected.length) throw new Error('unexpected in the report: ' + unexpected.join(' | '));
+  console.log(`dashboard scenario "${opts.name}" OK (${browser}): ${expect.length} expected items found, no script error`);
 }
 
-run({ name: 'leak, 40 h, French', hours: 40, lang: 'fr' });
+run({ name: 'desktop, pool tag and steps, fast startup on, 40 h, French', hours: 40, lang: 'fr', fast: true,
+  expect: ['Règles déclenchées (4)', '<td>R1</td>', 'PC fixe · AMD Radeon(TM) Graphics (intégrée)', 'désactiver la puce graphique intégrée dans le BIOS', '<td>R3</td>', '“NvXx” (nvlddmkm.sys (NVIDIA Corporation)) +120 Mo/j, R² 1,00', 'Mettre à jour, puis désactiver ou désinstaller nvlddmkm.sys',
+    '<td>R6</td>', 'Démarrage rapide activé · Non attribuée +2,6 Go/j', 'href="https://learn.microsoft.com/en-us/windows/win32/Power/system-power-states"',
+    '<td>R10</td>', '5 × sortie de veille : +386 Mo à chaque fois',
+    'Ce qui grossit — session noyau en cours', '<tr class="leak"><td>Pages (avancé)</td><td>Tables de pages</td>', 'Fuite = pente ≥ 50 Mo/jour',
+    'fixe (châssis SMBIOS 3, 0 batterie)', '## État actuel', '| Pages (avancé) | Tables de pages | 1,7 Go | +1,3 Go | +900 Mo | +234,1 % | 1,00 | 38,0 h | **oui** |', '## Sessions noyau', '## Configuration'] });
 run({ name: 'file-system filter leak (FMfn), 40 h, French', hours: 40, lang: 'fr', fm: true,
-  expect: ['Un pilote « filtre de fichiers » fuit de la mémoire noyau', 'fltmgr.sys lui-même n\'est que l\'intermédiaire', 'AcmeGuard (Acme Software)',
-    'Composants à vérifier en premier', 'filtre de fichiers — Acme real-time file protection', '## Verdict', 'Que faire',
-    'MemWatch va enregistrer les allocations de “FMfn”', '## Filtres de fichiers chargés'],
-  reject: ['WdFilter (Microsoft', '“smNp”'] });
+  expect: ['<td>R3</td>', 'Filtres de fichiers tiers chargés : AcmeGuard (Acme Software)', '“FMfn” · fltmgr.sys : noms de fichiers pour un filtre de fichiers', '## Filtres de fichiers chargés (fltmc filters)'] });
 run({ name: 'file-system filter leak with call-stack proof, 40 h, English', hours: 40, lang: 'en', fm: true, proof: true,
-  expect: ['wdfilter.sys is leaking kernel memory', 'Proof: MemWatch recorded the allocations', '91%', 'Microsoft Defender Antivirus', 'Update Defender',
-    '## Call-stack trace of “FMfn”', '| wdfilter.sys — Microsoft antimalware file system filter driver |', 'MsMpEng'],
-  reject: ['<li>Nothing to do yet'] });
-run({ name: 'Ben 12/12: leak in “other active”, pools flat, French', hours: 40, lang: 'fr', ben: true,
-  expect: ['Un pilote prend de la RAM directement, hors des pools : suspect n° 1, le pilote graphique', 'dwm.exe, qui dessine l\'écran via le pilote graphique, utilise 999 Mo',
-    'puce graphique intégrée (AMD Radeon(TM) Graphics)', 'mode « GPU dédié »', 'La mémoire GPU partagée déclarée par les pilotes reste à', 'À part : vivaldi a pris', 'Maj+Échap',
-    '## Mémoire graphique', 'la fuite avance au même rythme', '## Rythme de la fuite selon la situation'],
-  reject: ['<h3>Fuite de mémoire noyau, très probablement un programme', '<li>Rien à faire pour l\'instant'] });
+  expect: ['91% of the memory not given back was requested by wdfilter.sys (Microsoft Corporation)', 'Update Defender',
+    '## Call-stack trace of “FMfn”', '| wdfilter.sys — Microsoft antimalware file system filter driver | Microsoft Corporation | 30000 | 1700 (9 MB) | 91% |', 'MsMpEng'] });
+run({ name: 'Ben 12/12: leak in “other active” on a hybrid laptop, French', hours: 40, lang: 'fr', ben: true,
+  expect: ['<td>R1</td>', 'Portable · AMD Radeon(TM) Graphics (intégrée) et NVIDIA GeForce RTX 4060 Laptop GPU actives toutes les deux · Autre active',
+    'Lenovo Vantage › Mode hybride : désactivé', 'pilote 32.0.11016.14003 du 2025-02-18', 'href="https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/"',
+    '<td>R4</td>', 'vivaldi (×50) +3,3 Go/j', 'Maj+Échap', 'portable (châssis SMBIOS 10, 1 batterie)', 'hybride (intégrée + dédiée actives)', '## Mémoire GPU par processus'],
+  reject: ['<td>R3</td>'] });
 run({ name: 'graphics driver keeps shared GPU memory, English', hours: 40, lang: 'en', ben: true, gpuLeak: true,
-  expect: ['The AMD Radeon(TM) Graphics graphics driver keeps more and more RAM', 'Shared GPU memory (RAM kept for the graphics chip)', 'Biggest user right now: dwm', 'dedicated GPU'] });
+  expect: ['<td>R2</td>', 'Update the AMD Radeon(TM) Graphics driver (installed: driver 32.0.11016.14003 of 2025-02-18)', '| GPU | AMD Radeon(TM) Graphics · shared |'] });
 run({ name: 'leak only while a program runs, French', hours: 40, lang: 'fr', ben: true, procLeak: true,
-  expect: ['quand steam tourne', 'Laisser steam fermé pendant une journée'] });
-run({ name: 'Ben 14/12: restart after switching to the dedicated GPU, leak gone', hours: 64, lang: 'fr', ben: true, fixedAt: 44,
-  expect: ['La fuite des sessions précédentes ne revient pas depuis le dernier redémarrage', 'Avant : session du', '« Autre active » +', 'Pour confirmer, laisser le PC tel quel 2 à 3 jours',
-    'un réglage comme le mode graphique'],
-  reject: ['<h3>Fuite de mémoire noyau, cause pas encore identifiée', 'un pilote fuit tout seul, en continu.</p>'] });
+  expect: ['<td>R9</td>', 'quand steam tourne contre', 'Fermer steam quand il ne sert pas'] });
+run({ name: 'Ben 14/12: restart in dedicated-GPU mode, leak gone', hours: 64, lang: 'fr', ben: true, fixedAt: 44,
+  expect: ['<td>R7</td>', 'Garder le changement fait avant le redémarrage du', 'dédiée seule', '**+2,6 Go/j · R² 0,91** (fuite)', '| Non attribuée | 2,9 Go |'],
+  reject: ['<td>R1</td>', '<td>R3</td>', '<td>R8</td>'] });
 run({ name: 'young session, 19 h, English, data from 1.0', hours: 19, lang: 'en', legacy: true,
-  expect: ['“Unattributed” memory keeps growing', 'Less than 24 h of readings', 'Still collecting', 'Turn on <b>advanced measurements</b>', 'PoolMon', '## Current state (last reading'],
-  reject: ['>Critical<', 'Confidence: high'] });
+  expect: ['<td>R8</td>', 'Turn on advanced measurements (right-click the icon)', '## Current state', 'Advanced measurements</td><td>off'],
+  reject: ['<td>R1</td>'] });

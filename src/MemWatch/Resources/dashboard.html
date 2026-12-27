@@ -11,6 +11,7 @@ body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 "Segoe UI",sy
 header{display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
 header h1{font-size:18px;margin:0;font-weight:600}
 header .sp{flex:1}
+#liveInfo{color:var(--ok);font-size:12px}
 .mut{color:var(--mut)}
 button{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer}
 button:hover{border-color:var(--acc)}
@@ -67,7 +68,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12px}
   <span class="mut" id="genInfo"></span>
   <span class="sev warn hidden" id="updInfo"></span>
   <span class="sp"></span>
-  <button id="btnReload" data-i18n="reload" data-i18n-title="reloadTip"></button>
+  <span class="mut hidden" id="liveInfo"></span>
   <button id="btnMd" data-i18n="download" data-i18n-title="downloadTip"></button>
 </header>
 <main>
@@ -201,6 +202,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12px}
 <div class="tip" id="tip"></div>
 <div id="jsErrors" class="hidden"></div>
 <script>window.addEventListener('error',e=>{ const el=document.getElementById('jsErrors'); el.classList.remove('hidden'); el.textContent+='[error] '+e.message+' @'+(e.lineno||'?')+'\n'; });</script>
+<script src="stamp.js"></script>
 <script src="data.js"></script>
 <script>
 "use strict";
@@ -232,9 +234,8 @@ const ADV = D.adv || {};
 
 /* ======================================================================= static texts */
 const UI = {
-  reload:['Refresh','Actualiser'], reloadTip:['Reload the data (MemWatch refreshes it every 2 minutes while the dashboard is open)','Recharge les données (MemWatch les met à jour toutes les 2 minutes quand le tableau de bord est ouvert)'],
   download:['Download report (.md)','Télécharger le rapport (.md)'], downloadTip:['Downloads the same tables as a Markdown file','Télécharge les mêmes tableaux dans un fichier Markdown'],
-  noData:['No data yet. MemWatch takes a reading when it starts, then every minute.<br>Click “Refresh” in a minute.','Pas encore de données. Le premier relevé est fait au lancement de MemWatch, puis toutes les minutes.<br>Clique sur « Actualiser » dans une minute.'],
+  noData:['No data yet. MemWatch takes a reading when it starts, then every minute.<br>This page updates by itself.','Pas encore de données. Le premier relevé est fait au lancement de MemWatch, puis toutes les minutes.<br>Cette page se met à jour toute seule.'],
   tabAnalyse:['Measurements & rules','Mesures et règles'], tabTime:['Memory over time','Mémoire dans le temps'], tabProc:['Processes','Processus'], tabEvents:['Events','Événements'], tabHelp:['Help','Comprendre'],
   navHint:['Wheel: zoom · drag: pan · double-click: show all','Molette : zoom · glisser : se déplacer · double-clic : tout afficher'],
   mainTitle:['Where used memory goes','Où va la mémoire utilisée'],
@@ -863,7 +864,8 @@ function clampView(){ const [a,b]=dataBounds(); const span=view.t1-view.t0; cons
   if(span>(b-a)+2*pad){ view.t0=a-pad; view.t1=b+pad; return; }
   if(view.t0<a-pad){ view.t0=a-pad; view.t1=view.t0+span; } if(view.t1>b+pad){ view.t1=b+pad; view.t0=view.t1-span; } }
 function setRange(h){ const [a,b]=dataBounds(); const end=b; const start=h? end-h*H : a; const pad=(end-start)*0.01; view.t0=start; view.t1=end+pad; clampView(); markRange(h); redrawAll(); }
-function markRange(h){ document.querySelectorAll('#rangeBar button,#rangeBar2 button').forEach(b=>b.classList.toggle('on', h!=null && +b.dataset.h===h)); }
+let curRange=null;
+function markRange(h){ curRange=h; document.querySelectorAll('#rangeBar button,#rangeBar2 button').forEach(b=>b.classList.toggle('on', h!=null && +b.dataset.h===h)); }
 let rafPending=false;
 function redrawAll(){ if(rafPending) return; rafPending=true; requestAnimationFrame(()=>{ rafPending=false; charts.forEach(c=>c.draw()); scheduleProcTable(); }); }
 
@@ -1079,7 +1081,6 @@ document.getElementById('btnMd').addEventListener('click',()=>{
   a.href=URL.createObjectURL(blob); a.download=`memwatch-analysis-${d.getFullYear()}${two(d.getMonth()+1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}.md`;
   document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500);
 });
-document.getElementById('btnReload').addEventListener('click',()=>{ try{ sessionStorage.setItem('mw_tab',currentTab); sessionStorage.setItem('mw_view',JSON.stringify(view)); }catch(e){} location.reload(); });
 
 /* ======================================================================= tabs and start-up */
 let currentTab='analyse';
@@ -1093,9 +1094,49 @@ renderHeader(); renderReport(); renderEvToggles(); renderEvTable();
 document.querySelectorAll('.dataInfo').forEach(el=>el.innerHTML = tr(
   `${S.length} points (${MINS.length} minute readings over the last ${D.minuteHours||48} hours + ${AGGS.length} 15-minute averages), ${EV.length} events. Folder: <code>${esc(D.dataDir||'')}</code>. Kept for ${D.retention||90} days. Source code: <a href="${esc(D.repo||'')}" style="color:#4e8ff7">${esc(D.repo||'')}</a>.`,
   `${S.length} points (${MINS.length} relevés minute sur les ${D.minuteHours||48} dernières heures + ${AGGS.length} moyennes de 15 min), ${EV.length} événements. Dossier : <code>${esc(D.dataDir||'')}</code>. Conservation : ${D.retention||90} jours. Code source : <a href="${esc(D.repo||'')}" style="color:#4e8ff7">${esc(D.repo||'')}</a>.`));
-let restored=false;
-try{ const t=sessionStorage.getItem('mw_tab'); const v=JSON.parse(sessionStorage.getItem('mw_view')||'null'); if(v&&v.t1>v.t0){ view.t0=v.t0; view.t1=v.t1; restored=true; markRange(null); } if(t){ sessionStorage.removeItem('mw_tab'); showTab(t); } }catch(e){}
-if(!restored) setRange(S.length && (LAST.ts-S[0].ts)>48*H ? 168 : 48); else redrawAll();
+/* ======================================================================= live refresh */
+/* MemWatch rewrites data.js after each reading while this window is open, then stamp.js (a few bytes). The page
+   reads stamp.js every 5 seconds and reloads itself when it changed, keeping the tab, the time window (sliding with
+   the new readings when it showed the latest ones), the scroll position and the process selection. */
+const LIVE_KEY='mw_live';
+function saveState(){
+  const end=dataBounds()[1], span=view.t1-view.t0;
+  const st={tab:currentTab, t0:view.t0, t1:view.t1, range:curRange, follow: view.t1>=end-Math.max(5*6e4,span*0.03), y:window.scrollY,
+    procSel, procMetric, procSort};
+  try{ sessionStorage.setItem(LIVE_KEY,JSON.stringify(st)); }catch(e){}
+}
+function restoreState(){
+  let st=null; try{ st=JSON.parse(sessionStorage.getItem(LIVE_KEY)||'null'); sessionStorage.removeItem(LIVE_KEY); }catch(e){}
+  if(!st) return false;
+  if(Array.isArray(st.procSel)) procSel=st.procSel;
+  if(st.procMetric){ procMetric=st.procMetric; document.querySelectorAll('#metricBar button').forEach(x=>x.classList.toggle('on',+x.dataset.m===procMetric)); updateProcUnit(); }
+  if(st.procSort) procSort=st.procSort;
+  if(st.tab) showTab(st.tab);
+  if(st.range!=null) setRange(st.range);
+  else if(st.t1>st.t0){ const span=st.t1-st.t0; if(st.follow){ const end=dataBounds()[1]; view.t1=end+(st.t1-st.t0)*0.01; view.t0=view.t1-span; } else { view.t0=st.t0; view.t1=st.t1; } clampView(); markRange(null); redrawAll(); }
+  else return false;
+  if(st.y) requestAnimationFrame(()=>window.scrollTo(0,st.y));
+  return true;
+}
+let mouseDown=false, lastInput=0;
+window.addEventListener('mousedown',()=>{ mouseDown=true; lastInput=Date.now(); });
+window.addEventListener('mouseup',()=>{ mouseDown=false; lastInput=Date.now(); });
+['wheel','keydown','change'].forEach(k=>window.addEventListener(k,()=>{ lastInput=Date.now(); },{passive:true}));
+let liveStamp=window.MW_STAMP, liveOk=false, pendingReload=false;
+function busy(){ return mouseDown || Date.now()-lastInput<2500 || tipEl.style.display==='block' || String(window.getSelection&&window.getSelection()||'').length>0; }
+function tryReload(){ if(!pendingReload) return; if(document.hidden || busy()){ setTimeout(tryReload,1000); return; } saveState(); location.reload(); }
+function pollStamp(){
+  const el=document.createElement('script'); el.src='stamp.js?'+Date.now();
+  el.onload=()=>{ el.remove(); const v=window.MW_STAMP;
+    if(!liveOk){ liveOk=true; const li=document.getElementById('liveInfo'); li.textContent=tr('● live','● en direct'); li.title=tr('Updates by itself after each reading (every minute)','Se met à jour tout seul après chaque relevé (toutes les minutes)'); li.classList.remove('hidden'); }
+    if(liveStamp===undefined) liveStamp=v; else if(v && v!==liveStamp && !pendingReload){ pendingReload=true; tryReload(); } };
+  el.onerror=()=>el.remove();
+  document.head.appendChild(el);
+}
+if(location.protocol==='file:' || location.protocol.startsWith('http')){ setInterval(pollStamp,5000); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) pollStamp(); }); }
+
+const restored=restoreState();
+if(!restored) setRange(S.length && (LAST.ts-S[0].ts)>48*H ? 168 : 48);
 </script>
 </body>
 </html>

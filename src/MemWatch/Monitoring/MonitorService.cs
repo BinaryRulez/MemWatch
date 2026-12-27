@@ -40,7 +40,7 @@ namespace MemWatch.Monitoring
         /// <summary>Raised on the worker thread after each successful reading.</summary>
         public event Action<Sample> SampleTaken;
 
-        /// <summary>Set while the dashboard is likely open: data.js is then refreshed every 2 minutes.</summary>
+        /// <summary>When the dashboard was last opened: data.js is rewritten after every reading for 10 minutes, then as long as its window is open.</summary>
         public DateTime DashboardOpenedAt { get; set; } = DateTime.MinValue;
 
         /// <summary>False in --once mode: no "large program" events, no driver scan.</summary>
@@ -71,8 +71,9 @@ namespace MemWatch.Monitoring
             if ((DateTime.Now - _lastPoolTags).TotalMinutes >= PoolTagMinutes - 0.5 || _tick == 1) ReadPoolTags(s);
             if (_tick % EventEveryTicks == 1) EventCollector.Update(_store);
             if (Interactive && (DateTime.Now - _lastResolve).TotalMinutes >= 60 && _trackedTags.Count > 0) ResolveTagsInBackground();
-            var dashRecent = (DateTime.Now - DashboardOpenedAt).TotalHours < 3;
-            if ((dashRecent && _tick % 2 == 0) || _tick % 15 == 0)
+            // While the dashboard is open, data.js is rewritten after every reading: the page reloads itself when it changes.
+            var dashOpen = (DateTime.Now - DashboardOpenedAt).TotalMinutes < 10 || Dashboard.IsOpen();
+            if (dashOpen || _tick % 15 == 0)
             {
                 try { _store.WriteDataJs(Dashboard.DataJsPath); } catch (Exception ex) { Log.Error("data.js", ex); }
             }

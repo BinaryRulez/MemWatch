@@ -228,7 +228,22 @@ namespace MemWatch.Monitoring
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             var tmp = path + ".tmp";
             File.WriteAllText(tmp, text, Utf8);
-            if (File.Exists(path)) File.Delete(path);
+            ReplaceFile(tmp, path);
+            // stamp.js: a few bytes the open dashboard reads every few seconds to know that data.js changed.
+            var stamp = Path.Combine(Path.GetDirectoryName(path), "stamp.js");
+            File.WriteAllText(stamp + ".tmp", "window.MW_STAMP=" + Json.Str(Json.Ts(DateTime.Now) + "." + Environment.TickCount) + ";\n", Utf8);
+            ReplaceFile(stamp + ".tmp", stamp);
+        }
+
+        /// <summary>Swaps in the new file in one step when possible, so a page loading it never finds it missing.</summary>
+        private static void ReplaceFile(string tmp, string path)
+        {
+            if (File.Exists(path))
+            {
+                try { File.Replace(tmp, path, null); return; }
+                catch (IOException) { File.Delete(path); }
+                catch (UnauthorizedAccessException) { File.Delete(path); }
+            }
             File.Move(tmp, path);
         }
 

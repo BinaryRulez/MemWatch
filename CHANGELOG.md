@@ -3,6 +3,16 @@
 All notable changes to MemWatch are listed here. To publish a release, add a section for the new version,
 set the same number in `version.txt` and push to `main`: CI builds, tests and publishes it.
 
+## [2.1.0] - 2026-12-27
+
+The dashboard updates by itself.
+
+- While the dashboard window is open, MemWatch rewrites its data after every reading (every minute) and the page
+  reloads itself within 5 seconds, keeping the tab, the scroll position, the process selection and the time window.
+  A window that showed the latest readings slides forward with them; one moved back in time stays put.
+- The reload waits while you drag, zoom, hover a chart or select text.
+- The “Refresh” button is gone; “● live” in the header shows that updates are coming in.
+
 ## [2.0.0] - 2026-12-16
 
 Numbers and fixed rules instead of hypotheses and advice: the dashboard diagnoses any PC on its own.

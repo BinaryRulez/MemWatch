@@ -3,6 +3,15 @@
 All notable changes to MemWatch are listed here. To publish a release, add a section for the new version,
 set the same number in `version.txt` and push to `main`: CI builds, tests and publishes it.
 
+## [2.2.0] - 2026-12-27
+
+Updates in one click.
+
+- Updates work the same way as in the other BinaryRulez apps. When one is found, click the notification to install it.
+- Too late to click? *Install update x.y.z* stays in the right-click menu, next to *Check for updates*.
+- If the update has been withdrawn in the meantime, a message says so and the menu entry goes away.
+- Fixed: a click on the "update available" notification did nothing.
+
 ## [2.1.0] - 2026-12-27
 
 The dashboard updates by itself.

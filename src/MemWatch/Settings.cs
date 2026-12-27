@@ -13,7 +13,6 @@ namespace MemWatch
         public string Language { get; set; } = "auto";
         public bool AutoUpdateCheck { get; set; } = true;
         public string LastUpdateCheck { get; set; } = "";
-        public string LastNotifiedVersion { get; set; } = "";
         /// <summary>Version that ran last time, to record updates in the event list.</summary>
         public string LastRunVersion { get; set; } = "";
 
@@ -29,7 +28,6 @@ namespace MemWatch
                 {
                     Language = Json.GetString(d, "language") ?? "auto",
                     LastUpdateCheck = Json.GetString(d, "lastUpdateCheck") ?? "",
-                    LastNotifiedVersion = Json.GetString(d, "lastNotifiedVersion") ?? "",
                     LastRunVersion = Json.GetString(d, "lastRunVersion") ?? "",
                 };
                 if (d.TryGetValue("autoUpdateCheck", out var a) && a is bool b) s.AutoUpdateCheck = b;
@@ -51,7 +49,6 @@ namespace MemWatch
                     ["language"] = Language,
                     ["autoUpdateCheck"] = AutoUpdateCheck,
                     ["lastUpdateCheck"] = LastUpdateCheck,
-                    ["lastNotifiedVersion"] = LastNotifiedVersion,
                     ["lastRunVersion"] = LastRunVersion,
                 };
                 File.WriteAllText(AppInfo.SettingsFile, Json.Serialize(d), new UTF8Encoding(false));

@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using BinaryRulez;
 using MemWatch.Export;
 using MemWatch.Monitoring;
 using MemWatch.Setup;
@@ -20,17 +21,17 @@ namespace MemWatch.UI
         private readonly Store _store = new Store();
         private readonly MonitorService _monitor;
         private readonly NotifyIcon _icon;
+        private readonly UpdateMenu _updates;
         private readonly ContextMenuStrip _menu = new ContextMenuStrip();
         private readonly System.Windows.Forms.Timer _updateTimer = new System.Windows.Forms.Timer();
         private readonly EventWaitHandle _exitEvent;
         private readonly EventWaitHandle _showEvent;
         private RegisteredWaitHandle _exitWait, _showWait;
 
-        private ToolStripMenuItem _status, _open, _export, _folder, _update, _autoUpdate, _advanced, _language, _langAuto, _langEn, _langFr, _about, _quit;
+        private ToolStripMenuItem _status, _open, _export, _folder, _autoUpdate, _advanced, _language, _langAuto, _langEn, _langFr, _about, _quit;
         private DateTime _lastDisplayEvent = DateTime.MinValue, _lastNetEvent = DateTime.MinValue;
         private int _iconBucket = -1;
         private Sample _last;
-        private Updater.ReleaseInfo _pendingRelease;
         private bool _exiting;
 
         public TrayApp(bool firstRun, bool updated)
@@ -40,10 +41,11 @@ namespace MemWatch.UI
 
             _icon = new NotifyIcon { Text = AppInfo.Name, Visible = false };
             SetIcon(0);
+            _updates = new UpdateMenu(_icon, AppInfo.Name, AppInfo.Version, FindUpdate, () => L.Lang == "fr") { LogError = Log.Error };
+            _updates.Changed += OnUpdateChanged;
             BuildMenu();
             _icon.ContextMenuStrip = _menu;
             _icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) OpenDashboard(); };
-            _icon.BalloonTipClicked += (s, e) => { if (_pendingRelease != null && _icon.BalloonTipTitle == L.T("update_available_title")) InstallUpdate(_pendingRelease); };
             _icon.Visible = true;
 
             // Signals from the installer (exit before an update) and from a second launch (show the dashboard).
@@ -67,8 +69,8 @@ namespace MemWatch.UI
             _monitor.RefreshSystemInfo();
             _monitor.Start();
 
-            if (firstRun) _icon.ShowBalloonTip(8000, L.T("installed_title"), L.T("installed_text"), ToolTipIcon.Info);
-            else if (updated) _icon.ShowBalloonTip(6000, L.T("updated_title"), L.T("updated_text", AppInfo.VersionText), ToolTipIcon.Info);
+            if (firstRun) _updates.Notify(L.T("installed_title"), L.T("installed_text"));
+            else if (updated) _updates.Notify(L.T("updated_title"), L.T("updated_text", AppInfo.VersionText));
 
             // The advanced-measurements helper (if enabled) follows the tray app.
             ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(15000); Advanced.StartTask(); });
@@ -87,7 +89,6 @@ namespace MemWatch.UI
             _open.Font = new Font(_menu.Font, FontStyle.Bold);
             _export = new ToolStripMenuItem(null, null, (s, e) => ExportForClaude());
             _folder = new ToolStripMenuItem(null, null, (s, e) => Process.Start("explorer.exe", "\"" + AppInfo.DataDir + "\""));
-            _update = new ToolStripMenuItem(null, null, (s, e) => OnUpdateMenu());
             _autoUpdate = new ToolStripMenuItem(null, null, (s, e) =>
             {
                 Settings.Current.AutoUpdateCheck = !Settings.Current.AutoUpdateCheck;
@@ -107,9 +108,9 @@ namespace MemWatch.UI
             {
                 _status, new ToolStripSeparator(),
                 _open, _export, _folder, _advanced, new ToolStripSeparator(),
-                _update, _autoUpdate, _language, _about, new ToolStripSeparator(),
-                _quit,
             });
+            _updates.AddTo(_menu.Items);
+            _menu.Items.AddRange(new ToolStripItem[] { _autoUpdate, _language, _about, new ToolStripSeparator(), _quit });
             ApplyTexts();
         }
 
@@ -119,8 +120,7 @@ namespace MemWatch.UI
             _open.Text = L.T("open_dashboard");
             _export.Text = L.T("export");
             _folder.Text = L.T("open_data");
-            _update.Text = _pendingRelease != null ? L.T("install_update", _pendingRelease.Version.ToString(3)) : L.T("check_updates");
-            _update.Font = _pendingRelease != null ? _open.Font : _menu.Font;
+            _updates.RefreshTexts();
             _advanced.Text = L.T("advanced");
             _advanced.Checked = _store.AdvancedEnabled;
             _autoUpdate.Text = L.T("auto_check");
@@ -162,7 +162,7 @@ namespace MemWatch.UI
         {
             var pct = 100.0 * s["used"] / Math.Max(1, s["tot"]);
             var text = L.T("tooltip", L.Gb(s["used"]), L.Gb(s["tot"]), Math.Round(pct).ToString(CultureInfo.InvariantCulture), L.Gb(s["na"]));
-            if (_pendingRelease != null) text += "\n" + L.T("tooltip_update", _pendingRelease.Version.ToString(3));
+            if (_updates.Available != null) text += "\n" + L.T("tooltip_update", _updates.Available.ToString(3));
             _icon.Text = text.Length > 63 ? text.Substring(0, 63) : text;
         }
 
@@ -194,76 +194,42 @@ namespace MemWatch.UI
         private async void ExportForClaude()
         {
             _export.Enabled = false;
-            _icon.ShowBalloonTip(3000, AppInfo.Name, L.T("export_preparing"), ToolTipIcon.Info);
+            _updates.Notify(AppInfo.Name, L.T("export_preparing"));
             try
             {
                 var zip = await Task.Run(() => ClaudeExporter.Export(_store));
-                _icon.ShowBalloonTip(6000, AppInfo.Name, L.T("export_done", System.IO.Path.GetFileName(zip)), ToolTipIcon.Info);
+                _updates.Notify(AppInfo.Name, L.T("export_done", System.IO.Path.GetFileName(zip)));
                 Process.Start("explorer.exe", "/select,\"" + zip + "\"");
             }
             catch (Exception ex)
             {
                 Log.Error("Export", ex);
-                _icon.ShowBalloonTip(6000, AppInfo.Name, L.T("export_failed", ex.Message), ToolTipIcon.Error);
+                _updates.Notify(AppInfo.Name, L.T("export_failed", ex.Message), ToolTipIcon.Error);
             }
             finally { _export.Enabled = true; }
         }
 
-        private void AutoCheckForUpdate()
+        private async void AutoCheckForUpdate()
         {
             if (!Settings.Current.AutoUpdateCheck) return;
             if (Json.TryParseTs(Settings.Current.LastUpdateCheck, out var last) && (DateTime.Now - last).TotalHours < 1) return;
-            CheckForUpdate(false);
+            // An update that is waiting is looked up again at the next start, so that it comes back to the menu.
+            if (!await _updates.Search(false) || _updates.Available != null) return;
+            Settings.Current.LastUpdateCheck = Json.Ts(DateTime.Now);
+            Settings.Current.Save();
         }
 
-        private async void CheckForUpdate(bool manual)
+        private static AppUpdate FindUpdate()
         {
-            _update.Enabled = false;
-            try
-            {
-                var r = await Task.Run(() => Updater.GetLatest());
-                Settings.Current.LastUpdateCheck = Json.Ts(DateTime.Now);
-                Settings.Current.Save();
-                if (!Updater.IsNewer(r))
-                {
-                    SetPendingRelease(null);
-                    if (manual) MessageBox.Show(L.T("update_none", AppInfo.VersionText), AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    return;
-                }
-                SetPendingRelease(r);
-                var v = r.Version.ToString(3);
-                if (manual)
-                {
-                    if (MessageBox.Show(L.T("update_available_text", v, AppInfo.VersionText), L.T("update_available_title"),
-                            MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-                        InstallUpdate(r);
-                }
-                else if (Settings.Current.LastNotifiedVersion != v)
-                {
-                    Settings.Current.LastNotifiedVersion = v;
-                    Settings.Current.Save();
-                    _icon.ShowBalloonTip(10000, L.T("update_available_title"), L.T("update_balloon", v), ToolTipIcon.Info);
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Error("Update check", ex);
-                if (manual) MessageBox.Show(L.T("update_check_failed", ex.Message), AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-            finally { _update.Enabled = true; }
+            var r = Updater.GetLatest();
+            // The new version's installer then signals us to exit.
+            return Updater.IsNewer(r) ? new AppUpdate(r.Version, () => Updater.DownloadAndInstall(r)) : null;
         }
 
-        private void SetPendingRelease(Updater.ReleaseInfo r)
+        private void OnUpdateChanged()
         {
-            _pendingRelease = r;
-            _store.PendingUpdate = r == null ? "" : r.Version.ToString(3);
-            ApplyTexts();
-        }
-
-        private void OnUpdateMenu()
-        {
-            if (_pendingRelease != null) InstallUpdate(_pendingRelease);
-            else CheckForUpdate(true);
+            _store.PendingUpdate = _updates.Available?.ToString(3) ?? "";
+            if (_last != null) UpdateTooltip(_last);
         }
 
         // ------------------------------------------------------------------ advanced measurements (elevated helper)
@@ -281,28 +247,11 @@ namespace MemWatch.UI
                     ApplyTexts();
                     if (t.Result)
                     {
-                        _icon.ShowBalloonTip(6000, AppInfo.Name, L.T(enable ? "advanced_on" : "advanced_off"), ToolTipIcon.Info);
+                        _updates.Notify(AppInfo.Name, L.T(enable ? "advanced_on" : "advanced_off"));
                         try { _store.WriteDataJs(Dashboard.DataJsPath); } catch (Exception ex) { Log.Error("data.js", ex); }
                     }
                 }, null);
             });
-        }
-
-        private async void InstallUpdate(Updater.ReleaseInfo r)
-        {
-            _update.Enabled = false;
-            _icon.ShowBalloonTip(3000, AppInfo.Name, L.T("update_downloading", r.Version.ToString(3)), ToolTipIcon.Info);
-            try
-            {
-                await Task.Run(() => Updater.DownloadAndInstall(r));
-                // The new version's installer now signals us to exit.
-            }
-            catch (Exception ex)
-            {
-                Log.Error("Update", ex);
-                MessageBox.Show(L.T("update_failed", ex.Message), AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
-                _update.Enabled = true;
-            }
         }
 
         // ------------------------------------------------------------------ session events
@@ -373,6 +322,7 @@ namespace MemWatch.UI
                 _exitEvent?.Dispose();
                 _showEvent?.Dispose();
                 _menu.Dispose();
+                _updates.Dispose();
                 _updateTimer.Dispose();
             }
             base.Dispose(disposing);

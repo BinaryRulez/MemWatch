@@ -4,7 +4,8 @@
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
-    [Parameter(Mandatory = $true)][string]$ExpectedVersion
+    [Parameter(Mandatory = $true)][string]$ExpectedVersion,
+    [switch]$Quick   # without the traces that take half a minute each: they are in long-test.yml
 )
 $ErrorActionPreference = 'Stop'
 
@@ -80,6 +81,7 @@ if ($p.elevated) {
     if ($p.miniFilterList -notmatch 'WdFilter|FileInfo|bindflt|luafv|wcifs') { Fail 'no well-known Microsoft filter in the list' }
 }
 
+if (-not $Quick) {
 Step 'Native measurements without administrator rights (runas /trustlevel, informative)'
 $probeUser = Join-Path $root 'probe-user.json'
 try {
@@ -87,6 +89,7 @@ try {
     for ($i = 0; $i -lt 30 -and -not (Test-Path $probeUser); $i++) { Start-Sleep -Seconds 1 }
     if (Test-Path $probeUser) { Write-Host ('    ' + (Get-Content $probeUser -Raw)) } else { Write-Host '    (no result: runas /trustlevel did not run here)' -ForegroundColor Yellow }
 } catch { Write-Host "    (runas failed: $_)" -ForegroundColor Yellow }
+}
 
 Step 'One advanced reading (--advanced-once)'
 $pagesOut = Join-Path $root 'pages.jsonl'
@@ -97,8 +100,8 @@ if ($p.elevated) {
     if ($l.tot -le 0) { Fail 'empty advanced reading' }
 }
 
-Step 'Pool tag trace with call stacks (--pooltrace FMfn, 25 s)'
-if ($p.elevated) {
+if (-not $Quick -and $p.elevated) {
+    Step 'Pool tag trace with call stacks (--pooltrace FMfn, 25 s)'
     $traceOut = Join-Path $root 'pooltrace.json'
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $code = Invoke-MemWatch $Exe @('--pooltrace', $traceOut, '--tag', 'FMfn', '--seconds', '25')
@@ -146,7 +149,7 @@ else { Write-Host '    warning: the installed copy is not running (no interactiv
 Step 'Uninstall (--uninstall --quiet)'
 $code = Invoke-MemWatch $installed @('--uninstall', '--quiet')
 if ($code -ne 0) { Fail "--uninstall exited with $code" }
-Start-Sleep -Seconds 22
+for ($i = 0; $i -lt 25 -and (Test-Path $env:MEMWATCH_INSTALL_DIR); $i++) { Start-Sleep -Seconds 1 }   # the folder goes last
 schtasks.exe /Query /TN 'MemWatch Advanced' 2>$null | Out-Null
 if ($LASTEXITCODE -eq 0) { Fail 'the "MemWatch Advanced" task is still there after uninstall' }
 if (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name MemWatch -ErrorAction SilentlyContinue) { Fail 'autostart still registered' }

@@ -1,0 +1,52 @@
+name: Long tests
+
+# Every measurement with its traces, and the analyses of the dashboard.
+# They run beside the quick ones, on every pull request. A release does not wait for them.
+
+on:
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**', LICENSE]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: long-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dashboard:
+    name: Dashboard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Check dashboard
+        run: node tests/check-dashboard.mjs
+
+      - name: Dashboard analyses on synthetic leak scenarios (headless Chrome)
+        run: node tests/dashboard-scenario.mjs
+
+  measurements:
+    name: Every measurement
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build
+        run: dotnet build src/MemWatch/MemWatch.csproj -c Release -o out --nologo
+
+      - name: Smoke tests
+        shell: pwsh
+        run: ./tests/smoke.ps1 -Exe out/MemWatch.exe -ExpectedVersion (Get-Content version.txt -Raw).Trim()

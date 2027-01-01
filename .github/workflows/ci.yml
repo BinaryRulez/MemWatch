@@ -1,58 +1,60 @@
 name: CI
 
-# Every push and pull request is built and tested on Windows.
-# A push to main whose version.txt holds a version without a release publishes that release.
+# Pull request: a quick build and test. What passes is kept.
+# Merge: when version.txt holds a version that has no release yet, what the pull request has built and tested is published as it is (.github/plan.sh).
+# The long tests are in long-test.yml.
+
 on:
   push:
     branches: [main]
   pull_request:
+    paths-ignore: ['**.md', 'docs/**', LICENSE]
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: false
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+      run: ${{ steps.plan.outputs.run }}
+      todo: ${{ steps.plan.outputs.todo }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/plan.sh version.txt release-windows
+
   build:
     name: Build and test
+    needs: plan
+    if: contains(needs.plan.outputs.todo, 'release-windows')
     runs-on: windows-latest
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Read version
-        id: version
-        shell: pwsh
-        run: |
-          $v = (Get-Content version.txt -Raw).Trim()
-          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "version.txt must contain MAJOR.MINOR.PATCH, found '$v'" }
-          "version=$v" >> $env:GITHUB_OUTPUT
-          Write-Host "Version $v"
 
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Check dashboard
-        run: node tests/check-dashboard.mjs
-
-      - name: Dashboard analyses on synthetic leak scenarios (headless Chrome)
-        run: node tests/dashboard-scenario.mjs
 
       - name: Build
         run: dotnet build src/MemWatch/MemWatch.csproj -c Release -o out --nologo
 
       - name: Smoke tests
         shell: pwsh
-        run: ./tests/smoke.ps1 -Exe out/MemWatch.exe -ExpectedVersion ${{ steps.version.outputs.version }}
+        run: ./tests/smoke.ps1 -Exe out/MemWatch.exe -ExpectedVersion ${{ needs.plan.outputs.version }} -Quick
 
       - name: Package
         shell: pwsh
@@ -65,29 +67,33 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MemWatch-${{ steps.version.outputs.version }}
+          name: release-windows
           path: dist/
           if-no-files-found: error
 
   release:
     name: Publish release
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [plan, build]
+    # The build is skipped when the pull request has done it.
+    if: "!cancelled() && !failure() && needs.plan.outputs.publish == 'true'"
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/download-artifact@v4
         with:
-          name: MemWatch-${{ needs.build.outputs.version }}
+          name: release-windows
           path: dist
+          run-id: ${{ contains(needs.plan.outputs.todo, 'release-windows') && github.run_id || needs.plan.outputs.run }}
+          github-token: ${{ github.token }}
 
       - name: Create the release if this version is new
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           tag="v$VERSION"
           if gh release view "$tag" > /dev/null 2>&1; then
